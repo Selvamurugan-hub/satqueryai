@@ -11,6 +11,62 @@ class ImageMetadata(BaseModel):
     file_size_bytes: int
     modality: str = "OPTICAL"
     url: str
+    source: Optional[str] = "upload"
+    raster_path: Optional[str] = None
+    crs: Optional[str] = None
+    bounds: Optional[List[float]] = None
+    band_names: Optional[List[str]] = None
+    gsd_m: Optional[float] = None
+    acquired_at: Optional[datetime] = None
+    cloud_cover: Optional[float] = None
+    stac_item_id: Optional[str] = None
+    stac_collection: Optional[str] = None
+
+
+class StacSearchRequest(BaseModel):
+    bbox: List[float] = Field(..., min_length=4, max_length=4, description="[west, south, east, north] in EPSG:4326")
+    start: str = Field(..., description="Start date YYYY-MM-DD")
+    end: str = Field(..., description="End date YYYY-MM-DD")
+    collection: str = Field("sentinel-2-l2a", description="sentinel-2-l2a or sentinel-1-rtc")
+    cloud_max: float = Field(30.0, ge=0.0, le=100.0)
+    limit: int = Field(10, ge=1, le=25)
+
+
+class StacSceneItem(BaseModel):
+    item_id: str
+    datetime: Optional[str] = None
+    cloud_cover: Optional[float] = None
+    thumbnail_url: Optional[str] = None
+    collection: str
+    available_bands: List[str] = []
+    bbox: Optional[List[float]] = None
+
+
+class StacSearchResponse(BaseModel):
+    scenes: List[StacSceneItem]
+    collection: str
+    cached: bool = False
+
+
+class StacImportRequest(BaseModel):
+    item_id: str
+    collection: str = "sentinel-2-l2a"
+    bbox: List[float] = Field(..., min_length=4, max_length=4)
+    bands: Optional[List[str]] = None
+
+
+class StacImportResponse(BaseModel):
+    status: str  # completed | processing
+    job_id: str
+    image: Optional[ImageMetadata] = None
+    message: str
+
+
+class StacJobStatusResponse(BaseModel):
+    job_id: str
+    status: str  # processing | completed | failed
+    image: Optional[ImageMetadata] = None
+    error: Optional[str] = None
 
 class UploadResponse(BaseModel):
     image: ImageMetadata

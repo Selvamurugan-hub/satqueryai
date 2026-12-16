@@ -2,6 +2,9 @@ import datetime
 from sqlalchemy import Column, String, Integer, Float, Text, DateTime, JSON
 from backend.app.core.database import Base
 
+def _utc_now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
 class ImageAsset(Base):
     __tablename__ = "image_assets"
 
@@ -14,7 +17,17 @@ class ImageAsset(Base):
     height = Column(Integer, nullable=True)
     channels = Column(Integer, nullable=True)
     modality = Column(String(50), default="OPTICAL")  # OPTICAL, SAR, MULTISPECTRAL
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    source = Column(String(32), nullable=True, default="upload")  # upload | sample | stac
+    raster_path = Column(String(512), nullable=True)
+    crs = Column(String(64), nullable=True)
+    bounds = Column(JSON, nullable=True)  # EPSG:4326 [W, S, E, N]
+    band_names = Column(JSON, nullable=True)
+    gsd_m = Column(Float, nullable=True)
+    acquired_at = Column(DateTime(timezone=True), nullable=True)
+    cloud_cover = Column(Float, nullable=True)
+    stac_item_id = Column(String(255), nullable=True, index=True)
+    stac_collection = Column(String(100), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utc_now)
 
 class AnalysisRecord(Base):
     __tablename__ = "analysis_records"
@@ -40,4 +53,4 @@ class AnalysisRecord(Base):
     
     # Report
     report_path = Column(String(512), nullable=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=_utc_now)

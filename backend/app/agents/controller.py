@@ -27,7 +27,9 @@ class AgentController:
         secondary_image_path: Optional[str] = None,
         secondary_modality: Optional[str] = None,
         task_override: Optional[str] = None,
-        parameters: Optional[Dict[str, Any]] = None
+        parameters: Optional[Dict[str, Any]] = None,
+        primary_raster_path: Optional[str] = None,
+        primary_band_names: Optional[list] = None,
     ) -> Dict[str, Any]:
         start_time = time.time()
 
@@ -66,7 +68,9 @@ class AgentController:
             "primary_image_path": primary_image_path,
             "secondary_image_path": secondary_image_path,
             "user_query": query,
-            "secondary_modality": secondary_modality
+            "secondary_modality": secondary_modality,
+            "raster_path": primary_raster_path,
+            "band_names": primary_band_names,
         }
 
         # 5. Execute Tool Pipeline

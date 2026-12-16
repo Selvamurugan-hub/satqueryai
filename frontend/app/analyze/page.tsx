@@ -17,7 +17,7 @@ import { QueryInput } from "@/components/analyze/QueryInput";
 import { VisualizerCanvas } from "@/components/analyze/VisualizerCanvas";
 import { AIInsightsPanel } from "@/components/analyze/AIInsightsPanel";
 import { StatisticsPanel } from "@/components/analyze/StatisticsPanel";
-import { analyzeQuery, fetchAnalysisDetail, loadSamplePreset } from "@/lib/api";
+import { analyzeQuery, fetchAnalysisDetail, fetchAssetDetail, loadSamplePreset } from "@/lib/api";
 
 function AnalyzeStudioContent() {
   const searchParams = useSearchParams();
@@ -34,19 +34,31 @@ function AnalyzeStudioContent() {
   const [analysisResult, setAnalysisResult] = useState<AnalysisResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Load existing analysis if ID present in URL
+  // Load existing analysis OR imported STAC asset if ID present in URL
   useEffect(() => {
     if (initialId) {
       fetchAnalysisDetail(initialId)
         .then((data) => {
           setAnalysisResult(data);
           setPrimaryImage(data.primary_image);
-          if (data.secondary_image) setSecondaryImage(data.secondary_image);
+          setSecondaryImage(data.secondary_image || null);
           if (data.user_query) setQuery(data.user_query);
         })
-        .catch((err) => {
-          console.error("Failed to load existing analysis:", err);
-          setErrorMessage("Could not load requested analysis record.");
+        .catch(() => {
+          fetchAssetDetail(initialId)
+            .then((asset) => {
+              setPrimaryImage(asset);
+              setSecondaryImage(null);
+              setAnalysisResult(null);
+              setErrorMessage(null);
+              if (asset.source === "stac" && asset.modality === "MULTISPECTRAL") {
+                setQuery("Show vegetation health");
+              }
+            })
+            .catch((err) => {
+              console.error("Failed to load existing analysis or asset:", err);
+              setErrorMessage("Could not load requested analysis or satellite asset.");
+            });
         });
     } else if (initialPreset) {
       loadSamplePreset(initialPreset)

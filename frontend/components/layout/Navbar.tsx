@@ -20,6 +20,7 @@ import { useTheme } from "@/lib/theme";
 
 const NAV_ITEMS = [
   { name: "Dashboard", href: "/" },
+  { name: "Explore", href: "/explore" },
   { name: "Analysis Studio", href: "/analyze" },
   { name: "History", href: "/history" },
   { name: "Reports", href: "/reports" },

@@ -16,6 +16,7 @@ from backend.app.schemas.analysis import (
     UploadResponse, ImageMetadata, AnalysisRequest, AnalysisResponse,
     HistoryItem, DashboardStats, VisualEvidenceItem, BoundingBox, ExecutionSummary
 )
+from backend.app.api.helpers import asset_to_metadata
 from backend.app.agents.controller import agent_controller
 from backend.app.services.pdf_report import generate_pdf_report
 from backend.app.utils.sample_generator import generate_sample_datasets
@@ -85,16 +86,7 @@ async def upload_image(
         content = await file.read()
         asset = _save_and_inspect_image(content, file.filename, modality, db)
         return UploadResponse(
-            image=ImageMetadata(
-                id=asset.id,
-                filename=asset.original_filename,
-                width=asset.width or 0,
-                height=asset.height or 0,
-                channels=asset.channels or 3,
-                file_size_bytes=asset.file_size_bytes,
-                modality=asset.modality,
-                url=f"/static/uploads/{Path(asset.file_path).name}"
-            ),
+            image=asset_to_metadata(asset),
             message="Satellite image uploaded and profiled successfully."
         )
     except HTTPException:
@@ -239,6 +231,15 @@ def load_sample_dataset(sample_key: str, db: Session = Depends(get_db)):
         ) if secondary_asset else None
     }
 
+@router.get("/assets/{asset_id}", response_model=ImageMetadata)
+def get_image_asset(asset_id: str, db: Session = Depends(get_db)):
+    """Retrieve metadata for a single uploaded, sample, or STAC-imported image asset."""
+    asset = db.query(ImageAsset).filter(ImageAsset.id == asset_id).first()
+    if not asset:
+        raise HTTPException(status_code=404, detail="Image asset not found.")
+    return asset_to_metadata(asset)
+
+
 @router.post("/analyze", response_model=AnalysisResponse)
 def analyze_satellite_query(
     request: AnalysisRequest,
@@ -263,7 +264,9 @@ def analyze_satellite_query(
             secondary_image_path=secondary_asset.file_path if secondary_asset else None,
             secondary_modality=secondary_asset.modality if secondary_asset else None,
             task_override=request.task_override,
-            parameters=request.parameters
+            parameters=request.parameters,
+            primary_raster_path=primary_asset.raster_path,
+            primary_band_names=primary_asset.band_names,
         )
 
         analysis_id = str(uuid.uuid4())
@@ -311,26 +314,8 @@ def analyze_satellite_query(
             bounding_boxes=bboxes,
             statistics=raw_result.get("statistics", {}),
             execution_summary=exec_summary,
-            primary_image=ImageMetadata(
-                id=primary_asset.id,
-                filename=primary_asset.original_filename,
-                width=primary_asset.width or 0,
-                height=primary_asset.height or 0,
-                channels=primary_asset.channels or 3,
-                file_size_bytes=primary_asset.file_size_bytes,
-                modality=primary_asset.modality,
-                url=f"/static/uploads/{Path(primary_asset.file_path).name}"
-            ),
-            secondary_image=ImageMetadata(
-                id=secondary_asset.id,
-                filename=secondary_asset.original_filename,
-                width=secondary_asset.width or 0,
-                height=secondary_asset.height or 0,
-                channels=secondary_asset.channels or 3,
-                file_size_bytes=secondary_asset.file_size_bytes,
-                modality=secondary_asset.modality,
-                url=f"/static/uploads/{Path(secondary_asset.file_path).name}"
-            ) if secondary_asset else None,
+            primary_image=asset_to_metadata(primary_asset),
+            secondary_image=asset_to_metadata(secondary_asset) if secondary_asset else None,
             report_url=f"/api/analyses/{analysis_id}/report",
             created_at=datetime.datetime.utcnow()
         )

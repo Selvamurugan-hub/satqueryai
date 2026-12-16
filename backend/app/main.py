@@ -3,14 +3,19 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
 from backend.app.core.config import settings
-from backend.app.core.database import engine, Base
+from backend.app.core.database import engine, Base, ensure_schema_migrations
+from backend.app.core.limiter import limiter
 from backend.app.api.endpoints import router as api_router
+from backend.app.api.stac import router as stac_router
 from backend.app.utils.sample_generator import generate_sample_datasets
 
-# Initialize DB tables
+# Initialize DB tables & apply lightweight schema migrations
 Base.metadata.create_all(bind=engine)
+ensure_schema_migrations(engine)
 
 # Pre-generate sample datasets
 try:
@@ -26,6 +31,9 @@ app = FastAPI(
     redoc_url="/redoc"
 )
 
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
 # CORS Configuration
 app.add_middleware(
     CORSMiddleware,
@@ -35,8 +43,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include API Router FIRST
+# Include API Routers FIRST
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+app.include_router(stac_router, prefix=settings.API_V1_PREFIX)
 
 # Mount static file endpoints for direct visual preview
 app.mount("/static/uploads", StaticFiles(directory=str(settings.UPLOADS_DIR)), name="uploads")

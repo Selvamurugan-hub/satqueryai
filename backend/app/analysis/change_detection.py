@@ -37,6 +37,8 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         h_b, w_b = img_b.shape[:2]
 
         # 1. Alignment / Dimension match
+        # TODO: Two STAC dates acquired over the same Sentinel-2 MGRS tile are already co-registered
+        # on the same UTM grid; when raster_path + CRS/transform exist, crop to common bounds instead of resizing.
         if (h_a, w_a) != (h_b, w_b):
             # Resize image B to match image A
             img_b = cv2.resize(img_b, (w_a, h_a), interpolation=cv2.INTER_AREA)

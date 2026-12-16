@@ -7,6 +7,46 @@ export interface ImageMetadata {
   file_size_bytes: number;
   modality: 'OPTICAL' | 'SAR' | 'MULTISPECTRAL';
   url: string;
+  source?: 'upload' | 'sample' | 'stac' | string;
+  raster_path?: string | null;
+  crs?: string | null;
+  bounds?: number[] | null;
+  band_names?: string[] | null;
+  gsd_m?: number | null;
+  acquired_at?: string | null;
+  cloud_cover?: number | null;
+  stac_item_id?: string | null;
+  stac_collection?: string | null;
+}
+
+export interface StacSceneItem {
+  item_id: string;
+  datetime?: string | null;
+  cloud_cover?: number | null;
+  thumbnail_url?: string | null;
+  collection: string;
+  available_bands: string[];
+  bbox?: number[] | null;
+}
+
+export interface StacSearchResponse {
+  scenes: StacSceneItem[];
+  collection: string;
+  cached: boolean;
+}
+
+export interface StacImportResponse {
+  status: 'completed' | 'processing' | 'failed';
+  job_id: string;
+  image?: ImageMetadata | null;
+  message: string;
+}
+
+export interface StacJobStatusResponse {
+  job_id: string;
+  status: 'processing' | 'completed' | 'failed';
+  image?: ImageMetadata | null;
+  error?: string | null;
 }
 
 export interface VisualEvidenceItem {

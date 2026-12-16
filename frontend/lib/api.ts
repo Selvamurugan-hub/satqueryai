@@ -5,7 +5,10 @@ import {
   DashboardStats,
   SamplePreset,
   LoadSampleResponse,
-  SystemStatus
+  SystemStatus,
+  StacSearchResponse,
+  StacImportResponse,
+  StacJobStatusResponse
 } from "@/types";
 
 const API_BASE = "/api";
@@ -108,4 +111,59 @@ export async function fetchSystemStatus(): Promise<SystemStatus> {
 
 export function getReportDownloadUrl(analysisId: string): string {
   return `${API_BASE}/analyses/${analysisId}/report`;
+}
+
+export async function fetchAssetDetail(assetId: string): Promise<ImageMetadata> {
+  const res = await fetch(`${API_BASE}/assets/${assetId}`);
+  if (!res.ok) throw new Error(`Failed to fetch image asset ${assetId}.`);
+  return res.json();
+}
+
+export async function searchStacScenes(payload: {
+  bbox: [number, number, number, number];
+  start: string;
+  end: string;
+  collection: "sentinel-2-l2a" | "sentinel-1-rtc";
+  cloud_max: number;
+  limit?: number;
+}): Promise<StacSearchResponse> {
+  const res = await fetch(`${API_BASE}/stac/search`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "STAC search failed." }));
+    const error = new Error(err.detail || "STAC search failed.") as Error & { status?: number };
+    error.status = res.status;
+    throw error;
+  }
+  return res.json();
+}
+
+export async function importStacScene(payload: {
+  item_id: string;
+  collection: "sentinel-2-l2a" | "sentinel-1-rtc";
+  bbox: [number, number, number, number];
+  bands?: string[];
+}): Promise<StacImportResponse> {
+  const res = await fetch(`${API_BASE}/stac/import`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok && res.status !== 202) {
+    const err = await res.json().catch(() => ({ detail: "STAC import failed." }));
+    throw new Error(err.detail || "Failed to import STAC scene.");
+  }
+  return res.json();
+}
+
+export async function getStacJobStatus(jobId: string): Promise<StacJobStatusResponse> {
+  const res = await fetch(`${API_BASE}/stac/jobs/${jobId}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Failed to check STAC job status." }));
+    throw new Error(err.detail || "Failed to check STAC job status.");
+  }
+  return res.json();
 }

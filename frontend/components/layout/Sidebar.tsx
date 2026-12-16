@@ -21,7 +21,8 @@ import {
   Cpu,
   ShieldCheck,
   Zap,
-  Info
+  Info,
+  Globe
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchSamplePresets } from "@/lib/api";
@@ -29,6 +30,7 @@ import { SamplePreset } from "@/types";
 
 const NAV_ITEMS = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
+  { name: "Explore", href: "/explore", icon: Globe },
   { name: "Analysis Studio", href: "/analyze", icon: Layers },
   { name: "History", href: "/history", icon: History },
   { name: "Reports", href: "/reports", icon: FileText },
