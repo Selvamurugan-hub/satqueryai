@@ -55,7 +55,7 @@ export default function LoginPage() {
       {/* Left Panel: India Satellite Map & Branding */}
       <div className="relative hidden lg:flex lg:col-span-7 flex-col justify-between overflow-hidden bg-[#071426] p-10 text-white">
         <div
-          className="absolute inset-0 bg-cover bg-center brightness-110 contrast-105 saturate-110"
+          className="absolute inset-0 bg-cover bg-[center_58%] scale-85 brightness-110 contrast-105 saturate-110"
           style={{ backgroundImage: "url('/img/india.png')" }}
           aria-hidden="true"
         />
