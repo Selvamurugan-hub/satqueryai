@@ -5,7 +5,7 @@ import { DashboardLayout } from "@/components/layout/DashboardLayout";
 
 export const metadata: Metadata = {
   title: "SatQuery AI | Satellite Intelligence Platform",
-  description: "Interactive Vision-Language Assistant for Multimodal Remote Sensing Image Analysis through Natural Language Text Queries (SIH 2026 SIH26167)",
+  description: "Interactive Vision-Language Assistant for Multimodal Remote Sensing Image Analysis through Natural Language Text Queries",
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },

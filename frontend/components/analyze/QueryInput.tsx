@@ -41,13 +41,13 @@ export function QueryInput({
   };
 
   return (
-    <div className="flex flex-col space-y-3 rounded-2xl border border-border bg-card p-4 shadow-soft">
+    <div className="flex flex-col space-y-3 rounded-xl border border-border bg-card p-4 shadow-soft">
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-2">
-          <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400">
-            <Bot className="h-4 w-4" />
+          <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#071426] text-cyan-400">
+            <Bot className="h-3.5 w-3.5" />
           </div>
-          <span className="text-xs font-bold text-foreground">Ask a Question About Your Satellite Data</span>
+          <span className="text-xs font-semibold text-foreground">Ask a Question About Your Satellite Data</span>
         </div>
 
         {/* Task Override Selector */}
@@ -78,13 +78,13 @@ export function QueryInput({
           onKeyDown={handleKeyDown}
           placeholder="Ask in natural language (e.g. 'What changed between these images?' or 'Identify vegetation changes and buildings')..."
           disabled={disabled || isLoading}
-          className="w-full resize-none rounded-xl border border-border bg-secondary/30 px-3.5 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-teal-500 focus:bg-card focus:outline-none focus:ring-2 focus:ring-teal-500/20 disabled:opacity-50 transition-all font-sans"
+          className="w-full resize-none rounded-lg border border-border bg-background px-3.5 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50 transition-all font-sans"
         />
 
         <button
           onClick={onExecute}
           disabled={disabled || isLoading || !query.trim()}
-          className="absolute bottom-2.5 right-2.5 flex items-center space-x-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-teal-600/20 transition-all hover:from-teal-700 hover:to-cyan-700 disabled:opacity-40 disabled:cursor-not-allowed hover:scale-[1.02]"
+          className="absolute bottom-2.5 right-2.5 flex items-center space-x-1.5 rounded-lg bg-[#071426] dark:bg-cyan-400 px-3.5 py-1.5 text-xs font-semibold text-white dark:text-[#071426] shadow-sm transition-all hover:bg-[#0d213d] dark:hover:bg-cyan-300 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {isLoading ? (
             <>
@@ -103,7 +103,7 @@ export function QueryInput({
       {/* Example Prompt Chips */}
       <div className="flex flex-wrap gap-1.5 pt-1">
         <span className="text-[10px] text-muted-foreground font-mono flex items-center mr-1">
-          <Sparkles className="h-3 w-3 text-teal-600 dark:text-teal-400 mr-1" />
+          <Sparkles className="h-3 w-3 text-primary mr-1" />
           Suggested:
         </span>
         {SUGGESTED_QUERIES.map((sq, idx) => (
@@ -112,7 +112,7 @@ export function QueryInput({
             type="button"
             onClick={() => setQuery(sq)}
             disabled={disabled || isLoading}
-            className="rounded-lg border border-border/80 bg-secondary/60 px-2.5 py-1 text-[10px] font-medium text-slate-700 dark:text-slate-300 hover:border-teal-500/40 hover:text-teal-700 dark:hover:text-teal-300 hover:bg-teal-500/5 transition-all"
+            className="rounded-md border border-border bg-secondary/50 px-2.5 py-1 text-[10px] font-medium text-foreground/80 hover:border-primary/50 hover:text-primary hover:bg-primary/5 transition-all"
           >
             {sq}
           </button>

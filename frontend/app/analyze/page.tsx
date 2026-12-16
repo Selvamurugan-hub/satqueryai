@@ -106,17 +106,19 @@ function AnalyzeStudioContent() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       {/* Studio Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
         <div>
-          <div className="flex items-center space-x-2">
-            <h1 className="text-xl font-bold text-foreground">Satellite Intelligence Studio</h1>
-            <span className="rounded-full bg-teal-500/10 border border-teal-500/30 px-2.5 py-0.5 text-[10px] font-mono font-bold text-teal-700 dark:text-teal-300 uppercase">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+              Analysis Studio
+            </h1>
+            <span className="rounded-md bg-[#071426] dark:bg-cyan-500/15 border border-[#071426] dark:border-cyan-400/30 px-2.5 py-0.5 text-[10px] font-mono font-semibold text-cyan-300 uppercase tracking-wider">
               Vision-Language Workspace
             </span>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
             Query, align, compare, and reason over optical, multispectral, and SAR radar imagery.
           </p>
         </div>
@@ -124,7 +126,7 @@ function AnalyzeStudioContent() {
         <button
           onClick={handleResetAll}
           disabled={isAnalyzing}
-          className="flex items-center space-x-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-secondary transition-all shadow-sm"
+          className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors shadow-soft"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>Clear Workspace</span>
@@ -133,7 +135,7 @@ function AnalyzeStudioContent() {
 
       {/* Error Banner */}
       {errorMessage && (
-        <div className="flex items-center space-x-2 rounded-2xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
+        <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-600 dark:text-rose-400">
           <AlertCircle className="h-4 w-4 flex-shrink-0" />
           <span>{errorMessage}</span>
         </div>
@@ -150,7 +152,7 @@ function AnalyzeStudioContent() {
             disabled={isAnalyzing}
           />
 
-          <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
+          <div className="rounded-xl border border-border bg-card p-4 shadow-soft">
             <ImageDropzone
               label="Primary Satellite Raster"
               sublabel="Optical RGB or Multispectral"
@@ -165,7 +167,7 @@ function AnalyzeStudioContent() {
             />
           </div>
 
-          <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
+          <div className="rounded-xl border border-border bg-card p-4 shadow-soft">
             <ImageDropzone
               label="Secondary / Comparison Raster"
               sublabel="Temporal T2 for change or SAR for radar fusion"

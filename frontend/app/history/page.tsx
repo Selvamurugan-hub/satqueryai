@@ -84,12 +84,12 @@ function HistoryContent() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <History className="h-6 w-6 text-teal-600 dark:text-teal-400" />
+            <History className="h-6 w-6 text-primary" />
             Analysis Audit History
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
@@ -99,7 +99,7 @@ function HistoryContent() {
 
         <Link
           href="/analyze"
-          className="inline-flex items-center space-x-2 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-teal-600/20 hover:from-teal-700 hover:to-cyan-700 self-start sm:self-auto"
+          className="inline-flex items-center space-x-2 rounded-xl bg-[#071426] dark:bg-cyan-500 dark:text-[#071426] px-4 py-2 text-xs font-bold text-white shadow-md shadow-teal-600/20 hover:bg-[#0d213d] dark:hover:bg-cyan-400 self-start sm:self-auto"
         >
           <span>New Analysis</span>
         </Link>
@@ -114,7 +114,7 @@ function HistoryContent() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search query text, land findings, or task type..."
-            className="w-full rounded-2xl border border-border bg-card pl-10 pr-4 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 shadow-soft"
+            className="w-full rounded-xl border border-border bg-card pl-10 pr-4 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 shadow-soft"
           />
         </div>
 
@@ -123,7 +123,7 @@ function HistoryContent() {
           <select
             value={selectedTask}
             onChange={(e) => setSelectedTask(e.target.value)}
-            className="w-full sm:w-auto rounded-2xl border border-border bg-card px-3 py-2.5 text-xs font-semibold text-foreground focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 shadow-soft font-mono"
+            className="w-full sm:w-auto rounded-xl border border-border bg-card px-3 py-2.5 text-xs font-semibold text-foreground focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 shadow-soft font-mono"
           >
             {TASK_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -136,12 +136,12 @@ function HistoryContent() {
 
       {/* Table */}
       {isLoading ? (
-        <div className="flex h-64 items-center justify-center space-x-2 text-xs text-teal-600">
+        <div className="flex h-64 items-center justify-center space-x-2 text-xs text-primary">
           <Loader2 className="h-5 w-5 animate-spin" />
           <span>Loading historical audit records...</span>
         </div>
       ) : filteredItems.length > 0 ? (
-        <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-soft">
+        <div className="rounded-xl border border-border bg-card overflow-hidden shadow-soft">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-border bg-secondary/50 text-[10px] font-mono uppercase text-muted-foreground">
@@ -159,7 +159,7 @@ function HistoryContent() {
                     {/* Task & Query */}
                     <td className="px-4 py-3.5 align-top max-w-[220px]">
                       <div className="space-y-1">
-                        <span className="inline-block rounded-lg bg-teal-500/10 border border-teal-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-teal-700 dark:text-teal-300">
+                        <span className="inline-block rounded-lg bg-primary/10 border border-primary/30 px-2 py-0.5 text-[10px] font-mono font-bold text-primary">
                           {formatTaskName(item.task_type)}
                         </span>
                         <p className="font-bold text-foreground text-xs line-clamp-2">
@@ -190,7 +190,7 @@ function HistoryContent() {
                     {/* Date */}
                     <td className="px-4 py-3.5 align-top whitespace-nowrap text-muted-foreground font-mono text-[11px]">
                       <div>{new Date(item.created_at).toLocaleString()}</div>
-                      <div className="flex items-center space-x-1 text-[10px] text-teal-600 dark:text-teal-400 mt-0.5 font-bold">
+                      <div className="flex items-center space-x-1 text-[10px] text-primary mt-0.5 font-bold">
                         <Clock className="h-3 w-3" />
                         <span>{item.execution_time_seconds}s</span>
                       </div>
@@ -211,7 +211,7 @@ function HistoryContent() {
                           href={getReportDownloadUrl(item.id)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex items-center space-x-1 rounded-xl border border-border bg-card p-1 text-muted-foreground hover:text-teal-600 hover:border-teal-500/40 transition-all shadow-sm"
+                          className="flex items-center space-x-1 rounded-xl border border-border bg-card p-1 text-muted-foreground hover:text-primary hover:border-teal-500/40 transition-all shadow-sm"
                           title="Download PDF Report"
                         >
                           <FileDown className="h-3.5 w-3.5" />
@@ -235,7 +235,7 @@ function HistoryContent() {
           </div>
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-border bg-card p-12 text-center shadow-soft">
+        <div className="rounded-xl border border-dashed border-border bg-card p-12 text-center shadow-soft">
           <AlertCircle className="mx-auto h-8 w-8 text-muted-foreground mb-2" />
           <h3 className="text-sm font-bold text-foreground">No analyses found</h3>
           <p className="text-xs text-muted-foreground mt-1">

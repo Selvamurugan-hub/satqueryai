@@ -41,10 +41,10 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
 
   if (isLoading) {
     return (
-      <div className="flex flex-col h-[520px] rounded-2xl border border-border bg-card p-6 items-center justify-center text-center space-y-4 shadow-soft">
+      <div className="flex flex-col h-[520px] rounded-xl border border-border bg-card p-6 items-center justify-center text-center space-y-4 shadow-soft">
         <div className="relative flex h-14 w-14 items-center justify-center">
-          <div className="absolute inset-0 rounded-full border-4 border-teal-500/20 border-t-teal-500 animate-spin" />
-          <Bot className="h-6 w-6 text-teal-600 dark:text-teal-400" />
+          <div className="absolute inset-0 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
+          <Bot className="h-6 w-6 text-primary" />
         </div>
         <div className="space-y-1">
           <h4 className="text-sm font-bold text-foreground">AI Task Router Executing...</h4>
@@ -58,8 +58,8 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
 
   if (!analysis) {
     return (
-      <div className="flex flex-col h-[520px] rounded-2xl border border-dashed border-border bg-card/60 p-6 items-center justify-center text-center space-y-3 shadow-soft">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20">
+      <div className="flex flex-col h-[520px] rounded-xl border border-dashed border-border bg-card/60 p-6 items-center justify-center text-center space-y-3 shadow-soft">
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary border border-teal-500/20">
           <Sparkles className="h-6 w-6" />
         </div>
         <div className="space-y-1">
@@ -78,24 +78,24 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
   const urbanPct = analysis.statistics?.sar_urban_double_bounce_pct ?? analysis.statistics?.urban_structures_pct ?? null;
 
   return (
-    <div className="flex flex-col rounded-2xl border border-border bg-card overflow-hidden shadow-soft transition-all space-y-0">
+    <div className="flex flex-col rounded-xl border border-border bg-card overflow-hidden shadow-soft transition-all space-y-0">
       
       {/* Panel Header */}
       <div className="p-4 border-b border-border bg-gradient-to-r from-teal-500/5 via-cyan-500/5 to-transparent">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-600 text-white shadow-sm">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#071426] dark:bg-cyan-500 text-white dark:text-[#071426] shadow-sm">
               <Bot className="h-4 w-4" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-foreground">AI Analysis & Insights</h3>
-              <p className="text-[10px] font-mono text-teal-700 dark:text-teal-300 font-semibold">
+              <p className="text-[10px] font-mono text-primary font-semibold">
                 {formatTaskName(analysis.task_type)}
               </p>
             </div>
           </div>
 
-          <span className="rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[10px] font-mono font-semibold text-teal-700 dark:text-teal-300">
+          <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-mono font-semibold text-primary">
             {analysis.is_baseline ? "BASELINE MODE" : "NEURAL INFERENCE"}
           </span>
         </div>
@@ -190,17 +190,17 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
               ) : vegPct !== null ? (
                 <div className="rounded-xl border border-border bg-secondary/40 p-3 space-y-1">
                   <span className="text-[10px] font-mono uppercase text-muted-foreground flex items-center gap-1">
-                    <Sparkles className="h-3 w-3 text-teal-500" />
+                    <Sparkles className="h-3 w-3 text-primary" />
                     Vegetation Index
                   </span>
                   <div className="flex items-baseline space-x-1.5">
-                    <span className="text-xl font-bold font-mono text-teal-600 dark:text-teal-400">
+                    <span className="text-xl font-bold font-mono text-primary">
                       {vegPct}%
                     </span>
                     <span className="text-[10px] text-muted-foreground">VARI Proxy</span>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-border overflow-hidden mt-1">
-                    <div className="h-full bg-teal-500 rounded-full" style={{ width: `${Math.min(100, vegPct)}%` }} />
+                    <div className="h-full bg-primary rounded-full" style={{ width: `${Math.min(100, vegPct)}%` }} />
                   </div>
                 </div>
               ) : (
@@ -219,10 +219,10 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
             </div>
 
             {/* Natural Language Answer Box */}
-            <div className="rounded-xl border border-teal-500/30 bg-teal-500/5 p-3.5 space-y-2 relative">
+            <div className="rounded-xl border border-primary/25 bg-primary/5 p-3.5 space-y-2 relative">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
                   Synthesis Explanation
                 </span>
                 <button
@@ -342,7 +342,7 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
           href={getReportDownloadUrl(analysis.id)}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center justify-center space-x-2 w-full rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-teal-600/20 hover:from-teal-700 hover:to-cyan-700 transition-all hover:scale-[1.01]"
+          className="flex items-center justify-center space-x-2 w-full rounded-xl bg-gradient-to-r from-[#071426] to-[#0d213d] px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-teal-600/20 hover:from-[#0d213d] hover:to-[#143056] transition-all hover:scale-[1.01]"
         >
           <FileDown className="h-4 w-4" />
           <span>Generate & Download Intelligence PDF</span>

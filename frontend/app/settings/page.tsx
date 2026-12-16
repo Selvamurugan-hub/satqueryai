@@ -63,7 +63,7 @@ export default function SettingsPage() {
       {/* Header */}
       <div className="border-b border-border pb-4">
         <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-          <Settings className="h-6 w-6 text-teal-600 dark:text-teal-400" />
+          <Settings className="h-6 w-6 text-primary" />
           System Settings & Preferences
         </h1>
         <p className="text-xs text-muted-foreground mt-1">
@@ -72,14 +72,14 @@ export default function SettingsPage() {
       </div>
 
       {notification && (
-        <div className="flex items-center space-x-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300 font-semibold animate-in fade-in">
+        <div className="flex items-center space-x-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300 font-semibold animate-in fade-in">
           <CheckCircle2 className="h-4 w-4 text-emerald-500" />
           <span>{notification}</span>
         </div>
       )}
 
       {/* 1. Appearance & Theme Settings */}
-      <div className="rounded-2xl border border-border bg-card p-6 space-y-4 shadow-soft">
+      <div className="rounded-xl border border-border bg-card p-6 space-y-4 shadow-soft">
         <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
           <Sun className="h-4 w-4 text-amber-500" />
           Interface Theme & Appearance
@@ -92,9 +92,9 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={() => setTheme("light")}
-            className={`flex items-center space-x-3 rounded-2xl border p-4 text-left transition-all ${
+            className={`flex items-center space-x-3 rounded-xl border p-4 text-left transition-all ${
               theme === "light"
-                ? "border-teal-500 bg-teal-500/10 shadow-sm ring-2 ring-teal-500/20"
+                ? "border-primary bg-primary/10 shadow-sm ring-2 ring-primary/20"
                 : "border-border bg-secondary/30 hover:bg-secondary"
             }`}
           >
@@ -110,9 +110,9 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={() => setTheme("dark")}
-            className={`flex items-center space-x-3 rounded-2xl border p-4 text-left transition-all ${
+            className={`flex items-center space-x-3 rounded-xl border p-4 text-left transition-all ${
               theme === "dark"
-                ? "border-teal-500 bg-teal-500/10 shadow-sm ring-2 ring-teal-500/20"
+                ? "border-primary bg-primary/10 shadow-sm ring-2 ring-primary/20"
                 : "border-border bg-secondary/30 hover:bg-secondary"
             }`}
           >
@@ -128,20 +128,20 @@ export default function SettingsPage() {
       </div>
 
       {/* 2. User & Profile Info */}
-      <div className="rounded-2xl border border-border bg-card p-6 space-y-4 shadow-soft">
+      <div className="rounded-xl border border-border bg-card p-6 space-y-4 shadow-soft">
         <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-          <User className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+          <User className="h-4 w-4 text-primary" />
           Operator Profile & Role
         </h2>
 
         <div className="flex items-center space-x-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-teal-700 to-cyan-500 text-white font-bold text-lg shadow-md">
+          <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#071426] border border-cyan-400/30 text-cyan-300 font-bold text-lg shadow-sm">
             SQ
           </div>
           <div>
             <p className="text-sm font-bold text-foreground">Earth Observation Specialist</p>
-            <p className="text-xs text-muted-foreground">Smart India Hackathon 2026 Admin User</p>
-            <span className="inline-block mt-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-teal-500/10 border border-teal-500/30 text-teal-700 dark:text-teal-300">
+            <p className="text-xs text-muted-foreground">SatQuery AI Studio Administrator</p>
+            <span className="inline-block mt-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-primary/10 border border-primary/30 text-primary">
               Role: Lead GIS / Remote Sensing Analyst
             </span>
           </div>
@@ -149,7 +149,7 @@ export default function SettingsPage() {
       </div>
 
       {/* 3. Backend Connection & Telemetry Status */}
-      <div className="rounded-2xl border border-border bg-card p-6 space-y-4 shadow-soft">
+      <div className="rounded-xl border border-border bg-card p-6 space-y-4 shadow-soft">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
             <Server className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
@@ -158,7 +158,7 @@ export default function SettingsPage() {
           <button
             onClick={loadStatus}
             disabled={isLoadingStatus}
-            className="flex items-center space-x-1 text-xs text-teal-600 dark:text-teal-400 hover:underline"
+            className="flex items-center space-x-1 text-xs text-primary hover:underline"
           >
             <RefreshCw className={`h-3 w-3 ${isLoadingStatus ? "animate-spin" : ""}`} />
             <span>Refresh</span>
@@ -187,13 +187,13 @@ export default function SettingsPage() {
             <div className="rounded-xl border border-border bg-secondary/30 p-3 space-y-1">
               <span className="text-muted-foreground text-[10px]">COMPUTE ACCELERATOR</span>
               <p className="font-bold text-foreground">{systemStatus.hardware_engine}</p>
-              <p className="text-[10px] text-teal-600 dark:text-teal-400 font-bold">OpenCV / NumPy Multi-core</p>
+              <p className="text-[10px] text-primary font-bold">OpenCV / NumPy Multi-core</p>
             </div>
 
             <div className="rounded-xl border border-border bg-secondary/30 p-3 space-y-1">
               <span className="text-muted-foreground text-[10px]">MODEL ADAPTER INTERFACE</span>
               <p className="font-bold text-foreground">{systemStatus.model_adapters.active}</p>
-              <p className="text-[10px] text-purple-600 dark:text-purple-400 font-bold">
+              <p className="text-[10px] text-cyan-600 dark:text-cyan-400 font-bold">
                 Ready for: {systemStatus.model_adapters.ready_for_weights.join(", ")}
               </p>
             </div>
@@ -206,7 +206,7 @@ export default function SettingsPage() {
       </div>
 
       {/* 4. Data Management & Storage Controls */}
-      <div className="rounded-2xl border border-red-500/30 bg-card p-6 space-y-4 shadow-soft">
+      <div className="rounded-xl border border-red-500/30 bg-card p-6 space-y-4 shadow-soft">
         <h2 className="text-sm font-bold text-red-600 dark:text-red-400 flex items-center gap-2">
           <Trash2 className="h-4 w-4" />
           Data Retention & History Clear

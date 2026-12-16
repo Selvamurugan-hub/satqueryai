@@ -40,10 +40,10 @@ export function StatisticsPanel({ statistics, taskType }: StatisticsPanelProps) 
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 space-y-3 shadow-soft">
+    <div className="rounded-xl border border-border bg-card p-4 space-y-3 shadow-soft">
       <div className="flex items-center justify-between">
         <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-          <BarChart3 className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+          <BarChart3 className="h-4 w-4 text-primary" />
           Quantitative Spectral & Spatial Metrics
         </span>
         <span className="text-[10px] font-mono text-muted-foreground">Calibrated Output</span>

@@ -83,7 +83,7 @@ export function ImageDropzone({
             value={modality}
             onChange={(e) => setModality(e.target.value as any)}
             disabled={disabled || isUploading}
-            className="rounded-lg bg-secondary border border-border px-2 py-0.5 text-[11px] font-mono text-teal-700 dark:text-teal-300 font-semibold focus:outline-none focus:ring-1 focus:ring-primary"
+            className="rounded-lg bg-secondary border border-border px-2 py-0.5 text-[11px] font-mono text-primary font-semibold focus:outline-none focus:ring-1 focus:ring-primary"
           >
             <option value="OPTICAL">OPTICAL (RGB)</option>
             <option value="SAR">SAR (Radar)</option>
@@ -94,7 +94,7 @@ export function ImageDropzone({
 
       {image ? (
         /* Uploaded Image Card */
-        <div className="relative group rounded-2xl border border-teal-500/40 bg-teal-500/5 p-3 overflow-hidden transition-all shadow-sm">
+        <div className="relative group rounded-xl border border-primary/40 bg-primary/5 p-3 overflow-hidden transition-all shadow-soft">
           <div className="flex items-center space-x-3">
             <div className="relative h-14 w-14 rounded-xl bg-slate-950 overflow-hidden flex-shrink-0 border border-border shadow-inner">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -116,7 +116,7 @@ export function ImageDropzone({
                 <span>&bull;</span>
                 <span>{formatBytes(image.file_size_bytes)}</span>
               </div>
-              <span className="inline-block mt-1 text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-teal-500/10 border border-teal-500/30 text-teal-700 dark:text-teal-300 uppercase">
+              <span className="inline-block mt-1 text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-primary/10 border border-primary/25 text-primary uppercase">
                 {image.modality}
               </span>
             </div>
@@ -126,7 +126,7 @@ export function ImageDropzone({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={disabled}
-                className="px-2 py-1 text-[10px] font-semibold text-teal-700 dark:text-teal-300 hover:bg-teal-500/10 rounded-lg transition-colors"
+                className="px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10 rounded-lg transition-colors"
                 title="Replace image"
               >
                 Replace
@@ -149,10 +149,10 @@ export function ImageDropzone({
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          className={`relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center cursor-pointer transition-all ${
+          className={`relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-5 text-center cursor-pointer transition-all ${
             isUploading
-              ? "border-teal-500 bg-teal-500/5 cursor-wait"
-              : "border-border hover:border-teal-500/60 hover:bg-teal-500/5 bg-secondary/30"
+              ? "border-primary bg-primary/5 cursor-wait"
+              : "border-border hover:border-primary/60 hover:bg-primary/5 bg-secondary/30"
           }`}
         >
           <input
@@ -166,12 +166,12 @@ export function ImageDropzone({
 
           {isUploading ? (
             <div className="flex flex-col items-center space-y-2 py-2">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
-              <p className="text-xs text-teal-700 dark:text-teal-300 font-semibold">Profiling raster & extracting bands...</p>
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              <p className="text-xs text-primary font-semibold">Profiling raster & extracting bands...</p>
             </div>
           ) : (
             <div className="flex flex-col items-center space-y-1.5 py-1">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-card text-teal-600 dark:text-teal-400 shadow-sm border border-border">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-card text-primary shadow-sm border border-border">
                 <UploadCloud className="h-5 w-5" />
               </div>
               <p className="text-xs font-bold text-foreground">

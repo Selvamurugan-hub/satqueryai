@@ -85,8 +85,8 @@ export function VisualizerCanvas({
 
   if (!primaryImage) {
     return (
-      <div className="flex h-[520px] w-full flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card p-8 text-center bg-grid-light shadow-soft">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20 mb-4">
+      <div className="flex h-[520px] w-full flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card p-8 text-center bg-grid-light shadow-soft">
+        <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 text-primary border border-teal-500/20 mb-4">
           <Layers className="h-7 w-7 animate-pulse" />
         </div>
         <h3 className="text-base font-bold text-foreground">Interactive Satellite Visualizer Canvas</h3>
@@ -118,7 +118,7 @@ export function VisualizerCanvas({
   return (
     <div className="flex flex-col space-y-3">
       {/* Top Toolbar: View Mode Tabs & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card p-2.5 shadow-soft">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-2.5 shadow-soft">
         
         {/* Comparison Mode Tabs */}
         <div className="flex items-center space-x-1.5 overflow-x-auto pb-1 sm:pb-0">
@@ -126,7 +126,7 @@ export function VisualizerCanvas({
             onClick={() => setActiveLayer("primary")}
             className={`flex items-center space-x-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
               activeLayer === "primary"
-                ? "bg-teal-600 text-white shadow-sm"
+                ? "bg-[#071426] dark:bg-cyan-500 text-white dark:text-[#071426] shadow-sm"
                 : "bg-secondary/60 text-muted-foreground hover:text-foreground hover:bg-secondary"
             }`}
           >
@@ -140,7 +140,7 @@ export function VisualizerCanvas({
                 onClick={() => setActiveLayer("secondary")}
                 className={`flex items-center space-x-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
                   activeLayer === "secondary"
-                    ? "bg-teal-600 text-white shadow-sm"
+                    ? "bg-[#071426] dark:bg-cyan-500 text-white dark:text-[#071426] shadow-sm"
                     : "bg-secondary/60 text-muted-foreground hover:text-foreground hover:bg-secondary"
                 }`}
               >
@@ -152,7 +152,7 @@ export function VisualizerCanvas({
                 onClick={() => setActiveLayer("split")}
                 className={`flex items-center space-x-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
                   activeLayer === "split"
-                    ? "bg-teal-600 text-white shadow-sm"
+                    ? "bg-[#071426] dark:bg-cyan-500 text-white dark:text-[#071426] shadow-sm"
                     : "bg-secondary/60 text-muted-foreground hover:text-foreground hover:bg-secondary"
                 }`}
               >
@@ -164,7 +164,7 @@ export function VisualizerCanvas({
                 onClick={() => setActiveLayer("side-by-side")}
                 className={`flex items-center space-x-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
                   activeLayer === "side-by-side"
-                    ? "bg-teal-600 text-white shadow-sm"
+                    ? "bg-[#071426] dark:bg-cyan-500 text-white dark:text-[#071426] shadow-sm"
                     : "bg-secondary/60 text-muted-foreground hover:text-foreground hover:bg-secondary"
                 }`}
               >
@@ -181,7 +181,7 @@ export function VisualizerCanvas({
               onClick={() => setActiveLayer(`evidence-${idx}`)}
               className={`flex items-center space-x-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
                 activeLayer === `evidence-${idx}`
-                  ? "bg-gradient-to-r from-teal-600 to-cyan-600 text-white shadow-sm"
+                  ? "bg-[#071426] dark:bg-cyan-500 text-white dark:text-[#071426] shadow-sm"
                   : "bg-secondary/60 text-muted-foreground hover:text-foreground hover:bg-secondary"
               }`}
             >
@@ -227,7 +227,7 @@ export function VisualizerCanvas({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        className="relative h-[480px] w-full overflow-hidden rounded-2xl border border-border bg-slate-950 dark:bg-black select-none shadow-card cursor-grab active:cursor-grabbing"
+        className="relative h-[480px] w-full overflow-hidden rounded-xl border border-border bg-slate-950 dark:bg-black select-none shadow-card cursor-grab active:cursor-grabbing"
       >
         {activeLayer === "split" && secondaryImage ? (
           <ComparisonSlider
@@ -271,7 +271,7 @@ export function VisualizerCanvas({
         {/* Bottom-right Coordinate Cursor Readout */}
         {cursorPos && (
           <div className="absolute bottom-3 right-3 z-10 flex items-center space-x-2 rounded-lg bg-card/90 dark:bg-slate-900/90 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono text-muted-foreground border border-border shadow-sm">
-            <Crosshair className="h-3 w-3 text-teal-600 dark:text-teal-400" />
+            <Crosshair className="h-3 w-3 text-primary" />
             <span>X: {cursorPos.x}px</span>
             <span>Y: {cursorPos.y}px</span>
           </div>

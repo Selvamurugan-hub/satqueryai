@@ -90,7 +90,7 @@ def generate_pdf_report(analysis_data: dict, primary_img_path: str, secondary_im
 
     # 1. Header Banner
     story.append(Paragraph("<b>SatQuery AI</b> | Remote Sensing Analysis Report", title_style))
-    story.append(Paragraph("SIH 2026 Problem Statement SIH26167 &bull; Automated Vision-Language Intelligence", subtitle_style))
+    story.append(Paragraph("Multimodal Remote Sensing &bull; Automated Vision-Language Intelligence", subtitle_style))
     story.append(Spacer(1, 8))
     story.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor('#0284C7'), spaceBefore=4, spaceAfter=12))
 

@@ -50,12 +50,12 @@ export default function ReportsPage() {
   }, [searchQuery, reports]);
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <FileText className="h-6 w-6 text-teal-600 dark:text-teal-400" />
+            <FileText className="h-6 w-6 text-primary" />
             Intelligence PDF Reports Catalog
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
@@ -76,7 +76,7 @@ export default function ReportsPage() {
       </div>
 
       {isLoading ? (
-        <div className="flex h-64 items-center justify-center space-x-2 text-xs text-teal-600">
+        <div className="flex h-64 items-center justify-center space-x-2 text-xs text-primary">
           <Loader2 className="h-5 w-5 animate-spin" />
           <span>Scanning report repository...</span>
         </div>
@@ -85,11 +85,11 @@ export default function ReportsPage() {
           {filteredReports.map((report) => (
             <div
               key={report.id}
-              className="rounded-2xl border border-border bg-card p-5 flex flex-col justify-between space-y-4 hover:border-teal-500/50 hover:shadow-card-hover transition-all shadow-soft group"
+              className="rounded-xl border border-border bg-card p-5 flex flex-col justify-between space-y-4 hover:border-teal-500/50 hover:shadow-card-hover transition-all shadow-soft group"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="rounded-lg bg-teal-500/10 border border-teal-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-teal-700 dark:text-teal-300">
+                  <span className="rounded-lg bg-primary/10 border border-primary/30 px-2 py-0.5 text-[10px] font-mono font-bold text-primary">
                     {formatTaskName(report.task_type)}
                   </span>
                   <span className="text-[10px] font-mono text-muted-foreground">
@@ -98,7 +98,7 @@ export default function ReportsPage() {
                 </div>
 
                 <div>
-                  <h3 className="text-sm font-bold text-foreground group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors line-clamp-1">
+                  <h3 className="text-sm font-bold text-foreground group-hover:text-primary dark:group-hover:text-teal-400 transition-colors line-clamp-1">
                     {report.user_query ? `"${report.user_query}"` : "Automated Raster Intelligence Report"}
                   </h3>
                   <p className="text-xs text-muted-foreground line-clamp-3 mt-1 leading-relaxed font-sans">
@@ -107,7 +107,7 @@ export default function ReportsPage() {
                 </div>
 
                 <div className="flex items-center justify-between text-[11px] font-mono border-t border-border pt-2.5 text-muted-foreground">
-                  <div className="flex items-center space-x-1 font-bold text-teal-700 dark:text-teal-300">
+                  <div className="flex items-center space-x-1 font-bold text-primary">
                     <Clock className="h-3.5 w-3.5" />
                     <span>{report.execution_time_seconds}s latency</span>
                   </div>
@@ -125,7 +125,7 @@ export default function ReportsPage() {
                   href={getReportDownloadUrl(report.id)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 flex items-center justify-center space-x-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-3 py-2 text-xs font-bold text-white shadow-md shadow-teal-600/20 hover:from-teal-700 hover:to-cyan-700 transition-all hover:scale-[1.01]"
+                  className="flex-1 flex items-center justify-center space-x-1.5 rounded-xl bg-[#071426] dark:bg-cyan-500 dark:text-[#071426] px-3 py-2 text-xs font-bold text-white shadow-md shadow-teal-600/20 hover:bg-[#0d213d] dark:hover:bg-cyan-400 transition-all hover:scale-[1.01]"
                 >
                   <FileDown className="h-3.5 w-3.5" />
                   <span>Download PDF Report</span>
@@ -143,7 +143,7 @@ export default function ReportsPage() {
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-border bg-card p-12 text-center shadow-soft">
+        <div className="rounded-xl border border-dashed border-border bg-card p-12 text-center shadow-soft">
           <FileText className="mx-auto h-8 w-8 text-muted-foreground mb-2" />
           <h3 className="text-sm font-bold text-foreground">No reports found</h3>
           <p className="text-xs text-muted-foreground mt-1 mb-4">
@@ -151,7 +151,7 @@ export default function ReportsPage() {
           </p>
           <Link
             href="/analyze"
-            className="inline-flex items-center space-x-2 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-4 py-2 text-xs font-bold text-white shadow-md"
+            className="inline-flex items-center space-x-2 rounded-xl bg-[#071426] dark:bg-cyan-500 dark:text-[#071426] px-4 py-2 text-xs font-bold text-white shadow-md"
           >
             <span>Launch Analysis Studio</span>
           </Link>

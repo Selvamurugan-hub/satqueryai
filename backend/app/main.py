@@ -21,7 +21,7 @@ except Exception as e:
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    description="Interactive Vision-Language Assistant for Multimodal Remote Sensing Image Analysis (SIH 2026 PS SIH26167)",
+    description="Interactive Vision-Language Assistant for Multimodal Remote Sensing Image Analysis",
     docs_url="/docs",
     redoc_url="/redoc"
 )
@@ -49,7 +49,7 @@ def root():
     return {
         "name": settings.PROJECT_NAME,
         "tagline": "Ask. Analyze. Understand Earth from Space.",
-        "problem_statement": "SIH 2026 SIH26167: Interactive Vision-Language Assistant for Multimodal Remote Sensing Image Analysis",
+        "description": "Interactive Vision-Language Assistant for Multimodal Remote Sensing Image Analysis",
         "docs": "/docs",
         "health": "/api/health"
     }

@@ -45,21 +45,21 @@ export function SamplePresets({ onSampleLoaded, disabled }: SamplePresetsProps) 
   if (presets.length === 0) return null;
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 space-y-3 shadow-soft">
+    <div className="rounded-xl border border-border bg-card p-4 space-y-3 shadow-soft">
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-1.5">
-          <Sparkles className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-          <span className="text-xs font-bold text-foreground">Interactive Sample Analysis Cards</span>
+          <Sparkles className="h-4 w-4 text-primary" />
+          <span className="text-xs font-semibold text-foreground">Sample Analysis Presets</span>
         </div>
-        <span className="text-[10px] font-mono text-muted-foreground">Click to Load</span>
+        <span className="text-[10px] font-mono text-muted-foreground">Click to load</span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
         {presets.map((preset) => {
           const config = PRESET_CONFIG[preset.key] || {
             icon: Sparkles,
-            color: "text-teal-500",
-            bg: "bg-teal-500/10 border-teal-500/20",
+            color: "text-primary",
+            bg: "bg-primary/10 border-primary/20",
           };
           const Icon = config.icon;
           const isLoading = loadingKey === preset.key;
@@ -70,25 +70,25 @@ export function SamplePresets({ onSampleLoaded, disabled }: SamplePresetsProps) 
               type="button"
               onClick={() => handleSelect(preset.key)}
               disabled={disabled || Boolean(loadingKey)}
-              className="flex items-center justify-between text-left rounded-xl border border-border/80 bg-secondary/30 p-2.5 text-xs transition-all hover:border-teal-500/40 hover:bg-secondary/70 hover:shadow-sm group"
+              className="flex items-center justify-between text-left rounded-lg border border-border bg-background/60 p-2.5 text-xs transition-all hover:border-primary/50 hover:bg-secondary/60 group"
             >
               <div className="flex items-center space-x-2.5 min-w-0 pr-2">
-                <div className={`flex h-8 w-8 items-center justify-center rounded-xl border flex-shrink-0 ${config.bg}`}>
+                <div className={`flex h-8 w-8 items-center justify-center rounded-lg border flex-shrink-0 ${config.bg}`}>
                   {isLoading ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-teal-600" />
+                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
                   ) : (
                     <Icon className={`h-4 w-4 ${config.color}`} />
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="font-bold text-foreground text-xs truncate group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors">
+                  <p className="font-semibold text-foreground text-xs truncate group-hover:text-primary transition-colors">
                     {preset.title}
                   </p>
                   <p className="text-[10px] text-muted-foreground truncate">{preset.badge || preset.description}</p>
                 </div>
               </div>
 
-              <div className="flex items-center space-x-1 text-[10px] font-mono text-muted-foreground group-hover:text-teal-700 dark:group-hover:text-teal-300 flex-shrink-0">
+              <div className="flex items-center space-x-1 text-[10px] font-mono text-muted-foreground group-hover:text-primary flex-shrink-0">
                 <span>Load</span>
                 <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
               </div>

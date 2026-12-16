@@ -19,9 +19,9 @@ export function SideBySideViewer({
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full h-[460px]">
       {/* Primary Image Viewport */}
-      <div className="relative flex flex-col rounded-2xl border border-border bg-slate-950/90 dark:bg-black overflow-hidden shadow-sm">
+      <div className="relative flex flex-col rounded-xl border border-border bg-slate-950/90 dark:bg-black overflow-hidden shadow-sm">
         <div className="absolute top-3 left-3 z-10 flex items-center space-x-2 rounded-lg bg-card/90 dark:bg-slate-900/90 backdrop-blur-md px-2.5 py-1 text-[11px] font-semibold text-foreground border border-border">
-          <Eye className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+          <Eye className="h-3.5 w-3.5 text-primary" />
           <span>Primary: {primaryImage.filename}</span>
         </div>
 
@@ -37,12 +37,12 @@ export function SideBySideViewer({
 
         <div className="flex items-center justify-between px-3 py-1.5 bg-card/80 dark:bg-slate-900/80 border-t border-border text-[10px] font-mono text-muted-foreground">
           <span>{primaryImage.width}×{primaryImage.height} px &bull; {primaryImage.channels} Bands</span>
-          <span className="text-teal-600 dark:text-teal-400 font-bold uppercase">{primaryImage.modality}</span>
+          <span className="text-primary font-bold uppercase">{primaryImage.modality}</span>
         </div>
       </div>
 
       {/* Secondary Image Viewport */}
-      <div className="relative flex flex-col rounded-2xl border border-border bg-slate-950/90 dark:bg-black overflow-hidden shadow-sm">
+      <div className="relative flex flex-col rounded-xl border border-border bg-slate-950/90 dark:bg-black overflow-hidden shadow-sm">
         <div className="absolute top-3 left-3 z-10 flex items-center space-x-2 rounded-lg bg-card/90 dark:bg-slate-900/90 backdrop-blur-md px-2.5 py-1 text-[11px] font-semibold text-foreground border border-border">
           <Layers className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
           <span>Secondary: {secondaryImage.filename}</span>

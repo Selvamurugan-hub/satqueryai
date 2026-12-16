@@ -1,8 +1,8 @@
 # SatQuery AI 🛰️
 
 > **"Ask. Analyze. Understand Earth from Space."**  
-> *Production-Quality Full-Stack Web Application for Smart India Hackathon (SIH 2026)*  
-> **Problem Statement ID:** `SIH26167` — *"SatQuery AI – An Interactive Vision-Language Assistant for Multimodal Remote Sensing Image Analysis through Text Queries."*
+> *Production-Quality Full-Stack Multimodal Remote Sensing Intelligence Platform*  
+> *"SatQuery AI – An Interactive Vision-Language Assistant for Multimodal Remote Sensing Image Analysis through Text Queries."*
 
 ---
 
@@ -217,5 +217,4 @@ tool_registry.register(ChangeFormerV2Adapter())
 
 ## 📜 10. License & Attribution
 
-Built for **Smart India Hackathon 2026 (SIH 2026)** under Problem Statement **SIH26167**.  
 Developed by the SatQuery AI Team.
