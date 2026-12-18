@@ -4,10 +4,16 @@ from typing import Dict, Any, List, Optional
 from pathlib import Path
 import numpy as np
 import cv2
+import rasterio
+from rasterio.enums import Resampling
+from rasterio.warp import reproject
 from skimage.metrics import structural_similarity as ssim
 
 from backend.app.core.config import settings
 from backend.app.analysis.base import AnalysisTool, tool_registry
+from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
+
+_SCL_CLOUD_SHADOW = {3, 8, 9, 10}
 
 class ChangeDetectionAnalyzer(AnalysisTool):
     name = "ChangeDetectionAnalyzer"
@@ -16,6 +22,106 @@ class ChangeDetectionAnalyzer(AnalysisTool):
 
     def can_handle(self, task_type: str) -> bool:
         return task_type == "CHANGE_DETECTION"
+
+    def _compute_bi_temporal_indices(
+        self,
+        raster_t1: str,
+        bands_t1: List[str],
+        raster_t2: str,
+        bands_t2: List[str],
+        gsd_m: Optional[float] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Read two multi-band GeoTIFFs via rasterio and compute NDVI/NDWI per date + hectare deltas."""
+        if not (raster_t1 and raster_t2 and os.path.exists(raster_t1) and os.path.exists(raster_t2)):
+            return None
+        if not bands_t1 or not bands_t2:
+            return None
+        if "nir" not in bands_t1 or "red" not in bands_t1 or "nir" not in bands_t2 or "red" not in bands_t2:
+            return None
+
+        with rasterio.open(str(raster_t1)) as src1:
+            arr1 = src1.read().astype(np.float32)
+            nodata1 = src1.nodata
+            crs1, tr1, h1, w1 = src1.crs, src1.transform, src1.height, src1.width
+
+        with rasterio.open(str(raster_t2)) as src2:
+            raw2 = src2.read().astype(np.float32)
+            nodata2 = src2.nodata
+            if (src2.height, src2.width) == (h1, w1) and src2.crs == crs1 and src2.transform == tr1:
+                arr2 = raw2
+            else:
+                arr2 = np.zeros((raw2.shape[0], h1, w1), dtype=np.float32)
+                for i in range(raw2.shape[0]):
+                    reproject(
+                        source=raw2[i],
+                        destination=arr2[i],
+                        src_transform=src2.transform,
+                        src_crs=src2.crs,
+                        dst_transform=tr1,
+                        dst_crs=crs1,
+                        resampling=Resampling.nearest if (i < len(bands_t2) and bands_t2[i] == "scl") else Resampling.bilinear,
+                    )
+
+        red1, nir1 = arr1[bands_t1.index("red")], arr1[bands_t1.index("nir")]
+        red2, nir2 = arr2[bands_t2.index("red")], arr2[bands_t2.index("nir")]
+
+        valid = (
+            np.isfinite(red1) & np.isfinite(nir1) & ((red1 + nir1) > 0)
+            & np.isfinite(red2) & np.isfinite(nir2) & ((red2 + nir2) > 0)
+        )
+        if nodata1 is not None:
+            valid &= (red1 != nodata1) & (nir1 != nodata1)
+        if nodata2 is not None:
+            valid &= (red2 != nodata2) & (nir2 != nodata2)
+        if "scl" in bands_t1:
+            valid &= ~np.isin(arr1[bands_t1.index("scl")].astype(np.int32), list(_SCL_CLOUD_SHADOW))
+        if "scl" in bands_t2:
+            valid &= ~np.isin(arr2[bands_t2.index("scl")].astype(np.int32), list(_SCL_CLOUD_SHADOW))
+
+        if not np.any(valid):
+            return None
+
+        ndvi1 = np.zeros((h1, w1), dtype=np.float32)
+        ndvi2 = np.zeros((h1, w1), dtype=np.float32)
+        ndvi1[valid] = np.clip((nir1[valid] - red1[valid]) / (nir1[valid] + red1[valid] + 1e-6), -1.0, 1.0)
+        ndvi2[valid] = np.clip((nir2[valid] - red2[valid]) / (nir2[valid] + red2[valid] + 1e-6), -1.0, 1.0)
+
+        mean_ndvi_t1 = round(float(np.mean(ndvi1[valid])), 4)
+        mean_ndvi_t2 = round(float(np.mean(ndvi2[valid])), 4)
+        ndvi_delta = round(mean_ndvi_t2 - mean_ndvi_t1, 4)
+
+        px_area_m2 = get_pixel_area_m2(raster_t1, gsd_m)
+        veg_loss_mask = valid & ((ndvi2 - ndvi1) < -0.15)
+        veg_loss_ha = pixels_to_hectares(int(np.sum(veg_loss_mask)), px_area_m2)
+
+        out: Dict[str, Any] = {
+            "mean_ndvi_t1": mean_ndvi_t1,
+            "mean_ndvi_t2": mean_ndvi_t2,
+            "ndvi_delta": ndvi_delta,
+            "vegetation_loss_hectares": veg_loss_ha,
+            "pixel_area_m2": round(px_area_m2, 2),
+        }
+
+        if "green" in bands_t1 and "green" in bands_t2:
+            g1, g2 = arr1[bands_t1.index("green")], arr2[bands_t2.index("green")]
+            w_valid = valid & np.isfinite(g1) & np.isfinite(g2) & ((g1 + nir1) > 0) & ((g2 + nir2) > 0)
+            if np.any(w_valid):
+                ndwi1 = np.zeros((h1, w1), dtype=np.float32)
+                ndwi2 = np.zeros((h1, w1), dtype=np.float32)
+                ndwi1[w_valid] = np.clip((g1[w_valid] - nir1[w_valid]) / (g1[w_valid] + nir1[w_valid] + 1e-6), -1.0, 1.0)
+                ndwi2[w_valid] = np.clip((g2[w_valid] - nir2[w_valid]) / (g2[w_valid] + nir2[w_valid] + 1e-6), -1.0, 1.0)
+                mean_ndwi_t1 = round(float(np.mean(ndwi1[w_valid])), 4)
+                mean_ndwi_t2 = round(float(np.mean(ndwi2[w_valid])), 4)
+                ndwi_delta = round(mean_ndwi_t2 - mean_ndwi_t1, 4)
+                water_change_mask = w_valid & (np.abs(ndwi2 - ndwi1) > 0.15)
+                out.update({
+                    "mean_ndwi_t1": mean_ndwi_t1,
+                    "mean_ndwi_t2": mean_ndwi_t2,
+                    "ndwi_delta": ndwi_delta,
+                    "water_change_hectares": pixels_to_hectares(int(np.sum(water_change_mask)), px_area_m2),
+                })
+
+        return out
 
     def execute(self, inputs: Dict[str, Any], parameters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         path_a = inputs.get("primary_image_path")
@@ -196,6 +302,37 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             }
         }
 
+        tools_invoked = ["BiTemporalAligner", "SSIM_StructuralEngine", "OtsuMorphologicalFilter", "SpectralShiftClassifier"]
+        geo_metrics = self._compute_bi_temporal_indices(
+            inputs.get("raster_path"),
+            inputs.get("band_names") or [],
+            inputs.get("secondary_raster_path"),
+            inputs.get("secondary_band_names") or [],
+            inputs.get("gsd_m"),
+        )
+        if geo_metrics:
+            stats.update(geo_metrics)
+            tools_invoked.append("Rasterio_NDVI_NDWI_Delta")
+            findings.append(
+                f"GeoTIFF NDVI delta: {geo_metrics['mean_ndvi_t1']} → {geo_metrics['mean_ndvi_t2']} "
+                f"(Δ {geo_metrics['ndvi_delta']:+.4f}), vegetation loss: {geo_metrics['vegetation_loss_hectares']} ha."
+            )
+            nl_answer += (
+                f" Rasterio spectral delta: mean NDVI {geo_metrics['mean_ndvi_t1']} → {geo_metrics['mean_ndvi_t2']} "
+                f"(Δ {geo_metrics['ndvi_delta']:+.4f}, {geo_metrics['vegetation_loss_hectares']} ha vegetation loss)"
+            )
+            if "mean_ndwi_t1" in geo_metrics:
+                findings.append(
+                    f"GeoTIFF NDWI delta: {geo_metrics['mean_ndwi_t1']} → {geo_metrics['mean_ndwi_t2']} "
+                    f"(Δ {geo_metrics['ndwi_delta']:+.4f}), water change: {geo_metrics['water_change_hectares']} ha."
+                )
+                nl_answer += (
+                    f" and mean NDWI {geo_metrics['mean_ndwi_t1']} → {geo_metrics['mean_ndwi_t2']} "
+                    f"(Δ {geo_metrics['ndwi_delta']:+.4f}, {geo_metrics['water_change_hectares']} ha water change)."
+                )
+            else:
+                nl_answer += "."
+
         # Confidence: High statistical confidence for pixel/radiometric difference
         confidence = round(0.85 + min(0.10, score * 0.1), 2)
         confidence_label = "High Confidence (Mathematical Signal & Morphological Verification)"
@@ -214,7 +351,7 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             "visual_evidences": visual_evidences,
             "statistics": stats,
             "bounding_boxes": bounding_boxes[:15],  # top clusters
-            "tools_invoked": ["BiTemporalAligner", "SSIM_StructuralEngine", "OtsuMorphologicalFilter", "SpectralShiftClassifier"]
+            "tools_invoked": tools_invoked
         }
 
 tool_registry.register(ChangeDetectionAnalyzer())
