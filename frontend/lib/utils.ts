@@ -22,6 +22,8 @@ export function formatTaskName(taskType: string): string {
       return "Bi-Temporal Change Detection";
     case "OPTICAL_SAR_ANALYSIS":
       return "Optical + SAR Microwave Fusion";
+    case "CROSS_SENSOR":
+      return "Cross-Sensor Intelligence";
     case "OBJECT_LOCALIZATION":
       return "Object Grounding & Localization";
     case "VISUAL_QUESTION_ANSWERING":

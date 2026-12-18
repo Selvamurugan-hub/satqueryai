@@ -11,6 +11,7 @@ from PIL import Image
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
+from backend.app.core.security import require_api_key
 from backend.app.models.analysis import ImageAsset, AnalysisRecord
 from backend.app.schemas.analysis import (
     UploadResponse, ImageMetadata, AnalysisRequest, AnalysisResponse,
@@ -267,6 +268,8 @@ def analyze_satellite_query(
             parameters=request.parameters,
             primary_raster_path=primary_asset.raster_path,
             primary_band_names=primary_asset.band_names,
+            secondary_raster_path=secondary_asset.raster_path if secondary_asset else None,
+            secondary_band_names=secondary_asset.band_names if secondary_asset else None,
         )
 
         analysis_id = str(uuid.uuid4())
@@ -285,7 +288,8 @@ def analyze_satellite_query(
             is_baseline=1 if raw_result.get("is_baseline", True) else 0,
             visual_evidence=raw_result.get("visual_evidences", []),
             execution_summary=raw_result.get("execution_summary", {}),
-            statistics=raw_result.get("statistics", {})
+            statistics=raw_result.get("statistics", {}),
+            provenance=raw_result.get("provenance", {}),
         )
         db.add(record)
         db.commit()
@@ -313,11 +317,12 @@ def analyze_satellite_query(
             visual_evidences=visual_items,
             bounding_boxes=bboxes,
             statistics=raw_result.get("statistics", {}),
+            provenance=raw_result.get("provenance", {}),
             execution_summary=exec_summary,
             primary_image=asset_to_metadata(primary_asset),
             secondary_image=asset_to_metadata(secondary_asset) if secondary_asset else None,
             report_url=f"/api/analyses/{analysis_id}/report",
-            created_at=datetime.datetime.utcnow()
+            created_at=datetime.datetime.now(datetime.timezone.utc)
         )
     except HTTPException:
         raise
@@ -391,6 +396,7 @@ def get_analysis_detail(analysis_id: str, db: Session = Depends(get_db)):
         visual_evidences=visual_items,
         bounding_boxes=None,
         statistics=record.statistics or {},
+        provenance=record.provenance or {},
         execution_summary=ExecutionSummary(**exec_s),
         primary_image=ImageMetadata(
             id=primary_asset.id,
@@ -417,7 +423,7 @@ def get_analysis_detail(analysis_id: str, db: Session = Depends(get_db)):
     )
 
 @router.delete("/analyses/{analysis_id}")
-def delete_analysis(analysis_id: str, db: Session = Depends(get_db)):
+def delete_analysis(analysis_id: str, db: Session = Depends(get_db), _auth=Depends(require_api_key)):
     """Delete a single analysis record from history."""
     record = db.query(AnalysisRecord).filter(AnalysisRecord.id == analysis_id).first()
     if not record:
@@ -428,7 +434,7 @@ def delete_analysis(analysis_id: str, db: Session = Depends(get_db)):
     return {"status": "success", "message": f"Analysis {analysis_id} deleted."}
 
 @router.delete("/analyses")
-def clear_all_analyses(db: Session = Depends(get_db)):
+def clear_all_analyses(db: Session = Depends(get_db), _auth=Depends(require_api_key)):
     """Clear all analysis records from history."""
     db.query(AnalysisRecord).delete()
     db.commit()
@@ -515,6 +521,7 @@ def get_dashboard_metrics(db: Session = Depends(get_db)):
             "SINGLE_IMAGE_ANALYSIS",
             "CHANGE_DETECTION",
             "OPTICAL_SAR_ANALYSIS",
+            "CROSS_SENSOR",
             "OBJECT_LOCALIZATION",
             "VISUAL_QUESTION_ANSWERING",
             "GENERAL_IMAGE_ANALYSIS"

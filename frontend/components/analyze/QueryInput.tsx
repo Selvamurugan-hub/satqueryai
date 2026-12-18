@@ -62,6 +62,7 @@ export function QueryInput({
             <option value="">Autonomous Router</option>
             <option value="CHANGE_DETECTION">Change Detection</option>
             <option value="OPTICAL_SAR_ANALYSIS">Optical + SAR</option>
+            <option value="CROSS_SENSOR">Cross-Sensor (GeoTIFF)</option>
             <option value="SINGLE_IMAGE_ANALYSIS">Single Raster</option>
             <option value="OBJECT_LOCALIZATION">Localization</option>
             <option value="VISUAL_QUESTION_ANSWERING">VQA</option>

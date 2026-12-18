@@ -8,9 +8,10 @@ UPLOADS_DIR = DATA_DIR / "uploads"
 OUTPUTS_DIR = DATA_DIR / "outputs"
 SAMPLES_DIR = DATA_DIR / "samples"
 STAC_RASTERS_DIR = DATA_DIR / "stac_rasters"
+MEMORY_DIR = DATA_DIR / "memory"
 REPORTS_DIR = BASE_DIR / "reports"
 
-for path in [UPLOADS_DIR, OUTPUTS_DIR, SAMPLES_DIR, STAC_RASTERS_DIR, REPORTS_DIR]:
+for path in [UPLOADS_DIR, OUTPUTS_DIR, SAMPLES_DIR, STAC_RASTERS_DIR, MEMORY_DIR, REPORTS_DIR]:
     path.mkdir(parents=True, exist_ok=True)
 
 class Settings(BaseSettings):
@@ -25,6 +26,7 @@ class Settings(BaseSettings):
     OUTPUTS_DIR: Path = OUTPUTS_DIR
     SAMPLES_DIR: Path = SAMPLES_DIR
     STAC_RASTERS_DIR: Path = STAC_RASTERS_DIR
+    MEMORY_DIR: Path = MEMORY_DIR
     REPORTS_DIR: Path = REPORTS_DIR
     
     # SQLite Database
@@ -33,6 +35,7 @@ class Settings(BaseSettings):
     # Security & Upload constraints
     MAX_UPLOAD_SIZE_MB: int = 50
     ALLOWED_EXTENSIONS: set = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".geotiff"}
+    ENFORCE_API_KEY: bool = False
     
     # CORS
     CORS_ORIGINS: list[str] = [

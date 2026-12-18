@@ -1,5 +1,5 @@
-from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, Field
+from typing import List, Dict, Any, Optional, Literal
+from pydantic import BaseModel, Field, ConfigDict
 from datetime import datetime
 
 class ImageMetadata(BaseModel):
@@ -68,6 +68,100 @@ class StacJobStatusResponse(BaseModel):
     image: Optional[ImageMetadata] = None
     error: Optional[str] = None
 
+
+class AppSettingsPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    language: Optional[Literal["en", "hi", "ta"]] = None
+    theme: Optional[Literal["light", "dark", "auto"]] = None
+    default_cloud_max: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    default_aoi_km: Optional[float] = Field(default=None, ge=1.0, le=15.0)
+    enabled_sources: Optional[
+        List[Literal["sentinel-2-l2a", "sentinel-1-rtc", "landsat-c2-l2", "nasa-gibs", "copernicus-cdse"]]
+    ] = None
+
+
+class AppSettingsResponse(BaseModel):
+    display_name: str
+    language: str
+    theme: str
+    default_cloud_max: float
+    default_aoi_km: float
+    enabled_sources: List[str]
+    updated_at: Optional[datetime] = None
+
+
+class IntegrationStatusItem(BaseModel):
+    name: str
+    provider: str
+    status: Literal["ok", "degraded", "down"]
+    latency_ms: int
+    checked_at: datetime
+
+
+class ApiKeyCreateRequest(BaseModel):
+    label: str = Field(..., min_length=1, max_length=120)
+
+
+class ApiKeyItem(BaseModel):
+    id: str
+    label: str
+    prefix: str
+    created_at: datetime
+    last_used_at: Optional[datetime] = None
+    revoked: bool
+
+
+class ApiKeyCreatedResponse(BaseModel):
+    id: str
+    label: str
+    prefix: str
+    api_key: str
+    created_at: datetime
+
+
+class CrossSensorRequest(BaseModel):
+    bbox: List[float] = Field(..., min_length=4, max_length=4, description="[west, south, east, north] in EPSG:4326")
+    target_date: str = Field(..., description="Target date YYYY-MM-DD")
+    max_gap_days: int = Field(3, ge=1, le=30)
+    cloud_max: float = Field(30.0, ge=0.0, le=100.0)
+
+
+class MemoryTimelineCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=160)
+    bbox: List[float] = Field(..., min_length=4, max_length=4)
+    years: Optional[List[int]] = None
+    season_start_month: int = Field(2, ge=1, le=12)
+    season_end_month: int = Field(4, ge=1, le=12)
+
+
+class MemoryFrameResponse(BaseModel):
+    id: str
+    year: int
+    status: str
+    preview_url: Optional[str] = None
+    raster_path: Optional[str] = None
+    n_scenes: int = 0
+    valid_pct: float = 0.0
+    metrics: Dict[str, Any] = {}
+    provenance: Dict[str, Any] = {}
+
+
+class MemoryTimelineResponse(BaseModel):
+    id: str
+    name: str
+    bbox: List[float]
+    center: List[float]
+    years: List[int]
+    season_start_month: int
+    season_end_month: int
+    status: str
+    progress: Dict[str, str] = {}
+    summary: Dict[str, Any] = {}
+    frames: List[MemoryFrameResponse] = []
+    created_at: datetime
+
 class UploadResponse(BaseModel):
     image: ImageMetadata
     message: str
@@ -113,6 +207,7 @@ class AnalysisResponse(BaseModel):
     visual_evidences: List[VisualEvidenceItem] = []
     bounding_boxes: Optional[List[BoundingBox]] = None
     statistics: Dict[str, Any] = {}
+    provenance: Dict[str, Any] = {}
     execution_summary: ExecutionSummary
     primary_image: ImageMetadata
     secondary_image: Optional[ImageMetadata] = None

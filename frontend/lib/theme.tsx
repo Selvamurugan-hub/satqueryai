@@ -2,54 +2,68 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 
-type Theme = "light" | "dark";
+export type Theme = "light" | "dark" | "auto";
 
 interface ThemeContextType {
   theme: Theme;
+  resolvedTheme: "light" | "dark";
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("light");
-  const [mounted, setMounted] = useState(false);
+function applyThemeClass(t: Theme): "light" | "dark" {
+  const prefersDark =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const resolved: "light" | "dark" =
+    t === "auto" ? (prefersDark ? "dark" : "light") : t;
 
-  useEffect(() => {
-    // Check saved theme or default to light
-    const saved = localStorage.getItem("satquery-theme") as Theme | null;
-    if (saved === "dark" || saved === "light") {
-      setThemeState(saved);
-      if (saved === "dark") {
-        document.documentElement.classList.add("dark");
-      } else {
-        document.documentElement.classList.remove("dark");
-      }
+  if (typeof document !== "undefined") {
+    if (resolved === "dark") {
+      document.documentElement.classList.add("dark");
     } else {
-      // Default is light theme
-      setThemeState("light");
       document.documentElement.classList.remove("dark");
     }
-    setMounted(true);
+  }
+  return resolved;
+}
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const [theme, setThemeState] = useState<Theme>("light");
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
+
+  useEffect(() => {
+    const saved = localStorage.getItem("satquery-theme") as Theme | null;
+    const initial: Theme =
+      saved === "dark" || saved === "light" || saved === "auto" ? saved : "light";
+    setThemeState(initial);
+    setResolvedTheme(applyThemeClass(initial));
+
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      const current = (localStorage.getItem("satquery-theme") as Theme | null) || "light";
+      if (current === "auto") {
+        setResolvedTheme(applyThemeClass("auto"));
+      }
+    };
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
   }, []);
 
   const setTheme = (newTheme: Theme) => {
     setThemeState(newTheme);
     localStorage.setItem("satquery-theme", newTheme);
-    if (newTheme === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
+    setResolvedTheme(applyThemeClass(newTheme));
   };
 
   const toggleTheme = () => {
-    setTheme(theme === "light" ? "dark" : "light");
+    setTheme(resolvedTheme === "light" ? "dark" : "light");
   };
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme, toggleTheme }}>
       {children}
     </ThemeContext.Provider>
   );

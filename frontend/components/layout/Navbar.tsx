@@ -17,19 +17,23 @@ import {
   LogOut,
 } from "lucide-react";
 import { useTheme } from "@/lib/theme";
+import { useLanguage } from "@/lib/i18n";
 
 const NAV_ITEMS = [
-  { name: "Dashboard", href: "/" },
-  { name: "Explore", href: "/explore" },
-  { name: "Analysis Studio", href: "/analyze" },
-  { name: "History", href: "/history" },
-  { name: "Reports", href: "/reports" },
-  { name: "Settings", href: "/settings" },
-  { name: "About & Architecture", href: "/about" },
+  { key: "nav.dashboard", href: "/" },
+  { key: "nav.explore", href: "/explore" },
+  { key: "nav.intelligence", href: "/intelligence" },
+  { key: "nav.memory", href: "/memory" },
+  { key: "nav.analyze", href: "/analyze" },
+  { key: "nav.history", href: "/history" },
+  { key: "nav.reports", href: "/reports" },
+  { key: "nav.settings", href: "/settings" },
+  { key: "nav.about", href: "/about" },
 ];
 
 export function Navbar() {
-  const { theme, toggleTheme } = useTheme();
+  const { resolvedTheme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -138,7 +142,7 @@ export function Navbar() {
                         : "text-slate-300/85 hover:text-white"
                     }`}
                   >
-                    <span>{item.name}</span>
+                    <span>{t(item.key)}</span>
                     {isActive && (
                       <span className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-cyan-400" />
                     )}
@@ -226,10 +230,10 @@ export function Navbar() {
               type="button"
               onClick={toggleTheme}
               className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
-              title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+              title={resolvedTheme === "light" ? "Switch to dark theme" : "Switch to light theme"}
               aria-label="Toggle theme"
             >
-              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+              {resolvedTheme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
 
             {/* Notifications */}
@@ -316,7 +320,7 @@ export function Navbar() {
                     : "text-slate-300 hover:bg-white/5 hover:text-white"
                 }`}
               >
-                {item.name}
+                {t(item.key)}
               </Link>
             );
           })}

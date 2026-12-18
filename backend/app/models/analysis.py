@@ -1,5 +1,5 @@
 import datetime
-from sqlalchemy import Column, String, Integer, Float, Text, DateTime, JSON
+from sqlalchemy import Column, String, Integer, Float, Text, DateTime, JSON, ForeignKey
 from backend.app.core.database import Base
 
 def _utc_now():
@@ -50,7 +50,59 @@ class AnalysisRecord(Base):
     visual_evidence = Column(JSON, default=dict)
     execution_summary = Column(JSON, default=dict)
     statistics = Column(JSON, default=dict)
+    provenance = Column(JSON, default=dict)
     
     # Report
     report_path = Column(String(512), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utc_now)
+
+
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+
+    key = Column(String(100), primary_key=True, index=True)
+    value = Column(JSON, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=_utc_now, onupdate=_utc_now)
+
+
+class ApiKey(Base):
+    __tablename__ = "api_keys"
+
+    id = Column(String(36), primary_key=True, index=True)
+    label = Column(String(120), nullable=False)
+    key_hash = Column(String(64), nullable=False, unique=True, index=True)
+    prefix = Column(String(16), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utc_now)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    revoked = Column(Integer, default=0)
+
+
+class MemoryTimeline(Base):
+    __tablename__ = "memory_timelines"
+
+    id = Column(String(36), primary_key=True, index=True)
+    name = Column(String(160), nullable=False)
+    bbox = Column(JSON, nullable=False)
+    center = Column(JSON, nullable=False)
+    years = Column(JSON, nullable=False)
+    season_start_month = Column(Integer, default=2)
+    season_end_month = Column(Integer, default=4)
+    status = Column(String(32), default="processing")
+    progress = Column(JSON, default=dict)
+    summary = Column(JSON, default=dict)
+    created_at = Column(DateTime(timezone=True), default=_utc_now, index=True)
+
+
+class MemoryFrame(Base):
+    __tablename__ = "memory_frames"
+
+    id = Column(String(36), primary_key=True, index=True)
+    timeline_id = Column(String(36), ForeignKey("memory_timelines.id", ondelete="CASCADE"), nullable=False, index=True)
+    year = Column(Integer, nullable=False)
+    preview_path = Column(String(512), nullable=True)
+    raster_path = Column(String(512), nullable=True)
+    n_scenes = Column(Integer, default=0)
+    valid_pct = Column(Float, default=0.0)
+    metrics = Column(JSON, default=dict)
+    provenance = Column(JSON, default=dict)
+    status = Column(String(32), default="pending")

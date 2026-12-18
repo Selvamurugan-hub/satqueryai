@@ -49,6 +49,75 @@ export interface StacJobStatusResponse {
   error?: string | null;
 }
 
+export interface AppSettings {
+  display_name: string;
+  language: 'en' | 'hi' | 'ta';
+  theme: 'light' | 'dark' | 'auto';
+  default_cloud_max: number;
+  default_aoi_km: number;
+  enabled_sources: string[];
+  updated_at?: string | null;
+}
+
+export interface IntegrationStatusItem {
+  name: string;
+  provider: string;
+  status: 'ok' | 'degraded' | 'down';
+  latency_ms: number;
+  checked_at: string;
+}
+
+export interface ApiKeyItem {
+  id: string;
+  label: string;
+  prefix: string;
+  created_at: string;
+  last_used_at?: string | null;
+  revoked: boolean;
+}
+
+export interface ApiKeyCreatedResponse {
+  id: string;
+  label: string;
+  prefix: string;
+  api_key: string;
+  created_at: string;
+}
+
+export interface IndianCity {
+  name: string;
+  state: string;
+  lat: number;
+  lon: number;
+}
+
+export interface MemoryFrame {
+  id: string;
+  year: number;
+  status: 'pending' | 'processing' | 'ready' | 'no_data' | 'failed' | string;
+  preview_url?: string | null;
+  raster_path?: string | null;
+  n_scenes: number;
+  valid_pct: number;
+  metrics: Record<string, any>;
+  provenance: Record<string, any>;
+}
+
+export interface MemoryTimeline {
+  id: string;
+  name: string;
+  bbox: number[];
+  center: number[];
+  years: number[];
+  season_start_month: number;
+  season_end_month: number;
+  status: 'processing' | 'completed' | 'failed' | string;
+  progress: Record<string, string>;
+  summary: Record<string, any>;
+  frames: MemoryFrame[];
+  created_at: string;
+}
+
 export interface VisualEvidenceItem {
   title: string;
   description: string;
@@ -86,6 +155,7 @@ export interface AnalysisResponse {
   visual_evidences: VisualEvidenceItem[];
   bounding_boxes?: BoundingBox[];
   statistics: Record<string, any>;
+  provenance?: Record<string, any>;
   execution_summary: ExecutionSummary;
   primary_image: ImageMetadata;
   secondary_image?: ImageMetadata;

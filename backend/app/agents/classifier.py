@@ -13,6 +13,7 @@ class TaskClassifier:
             "SINGLE_IMAGE_ANALYSIS",
             "CHANGE_DETECTION",
             "OPTICAL_SAR_ANALYSIS",
+            "CROSS_SENSOR",
             "OBJECT_LOCALIZATION",
             "VISUAL_QUESTION_ANSWERING",
             "GENERAL_IMAGE_ANALYSIS"

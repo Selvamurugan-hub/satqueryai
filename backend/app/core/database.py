@@ -27,13 +27,18 @@ def ensure_schema_migrations(target_engine=None):
     """Add new nullable columns to existing SQLite tables if missing."""
     eng = target_engine or engine
     inspector = inspect(eng)
-    if "image_assets" not in inspector.get_table_names():
-        return
-    existing = {col["name"] for col in inspector.get_columns("image_assets")}
-    with eng.begin() as conn:
-        for col_name, col_ddl in _IMAGE_ASSET_MIGRATIONS.items():
-            if col_name not in existing:
-                conn.execute(text(f"ALTER TABLE image_assets ADD COLUMN {col_name} {col_ddl}"))
+    table_names = set(inspector.get_table_names())
+    if "image_assets" in table_names:
+        existing = {col["name"] for col in inspector.get_columns("image_assets")}
+        with eng.begin() as conn:
+            for col_name, col_ddl in _IMAGE_ASSET_MIGRATIONS.items():
+                if col_name not in existing:
+                    conn.execute(text(f"ALTER TABLE image_assets ADD COLUMN {col_name} {col_ddl}"))
+    if "analysis_records" in table_names:
+        existing_ar = {col["name"] for col in inspector.get_columns("analysis_records")}
+        if "provenance" not in existing_ar:
+            with eng.begin() as conn:
+                conn.execute(text("ALTER TABLE analysis_records ADD COLUMN provenance JSON"))
 
 def get_db():
     db = SessionLocal()

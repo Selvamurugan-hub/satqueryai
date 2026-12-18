@@ -23,6 +23,7 @@ const TASK_OPTIONS = [
   { value: "", label: "All Analysis Tasks" },
   { value: "CHANGE_DETECTION", label: "Change Detection" },
   { value: "OPTICAL_SAR_ANALYSIS", label: "Optical + SAR" },
+  { value: "CROSS_SENSOR", label: "Cross-Sensor" },
   { value: "SINGLE_IMAGE_ANALYSIS", label: "Single Raster" },
   { value: "OBJECT_LOCALIZATION", label: "Localization" },
   { value: "VISUAL_QUESTION_ANSWERING", label: "VQA" },

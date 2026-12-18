@@ -8,7 +8,13 @@ import {
   SystemStatus,
   StacSearchResponse,
   StacImportResponse,
-  StacJobStatusResponse
+  StacJobStatusResponse,
+  AppSettings,
+  IntegrationStatusItem,
+  ApiKeyItem,
+  ApiKeyCreatedResponse,
+  IndianCity,
+  MemoryTimeline
 } from "@/types";
 
 const API_BASE = "/api";
@@ -30,6 +36,7 @@ export async function uploadImage(file: File, modality = "OPTICAL"): Promise<{ i
   return res.json();
 }
 
+
 export async function fetchSamplePresets(): Promise<SamplePreset[]> {
   const res = await fetch(`${API_BASE}/samples`);
   if (!res.ok) throw new Error("Failed to load sample presets.");
@@ -44,6 +51,7 @@ export async function loadSamplePreset(key: string): Promise<LoadSampleResponse>
   if (!res.ok) throw new Error(`Failed to load preset '${key}'.`);
   return res.json();
 }
+
 
 export async function analyzeQuery(payload: {
   query: string;
@@ -65,6 +73,7 @@ export async function analyzeQuery(payload: {
   return res.json();
 }
 
+
 export async function fetchAnalyses(limit = 50, taskType?: string): Promise<HistoryItem[]> {
   const url = new URL(`${window.location.origin}${API_BASE}/analyses`);
   url.searchParams.append("limit", String(limit));
@@ -75,11 +84,13 @@ export async function fetchAnalyses(limit = 50, taskType?: string): Promise<Hist
   return res.json();
 }
 
+
 export async function fetchAnalysisDetail(id: string): Promise<AnalysisResponse> {
   const res = await fetch(`${API_BASE}/analyses/${id}`);
   if (!res.ok) throw new Error(`Failed to fetch analysis detail for ID ${id}.`);
   return res.json();
 }
+
 
 export async function deleteAnalysis(id: string): Promise<{ status: string; message: string }> {
   const res = await fetch(`${API_BASE}/analyses/${id}`, {
@@ -89,6 +100,7 @@ export async function deleteAnalysis(id: string): Promise<{ status: string; mess
   return res.json();
 }
 
+
 export async function clearAllAnalyses(): Promise<{ status: string; message: string }> {
   const res = await fetch(`${API_BASE}/analyses`, {
     method: "DELETE",
@@ -97,17 +109,20 @@ export async function clearAllAnalyses(): Promise<{ status: string; message: str
   return res.json();
 }
 
+
 export async function fetchDashboardMetrics(): Promise<DashboardStats> {
   const res = await fetch(`${API_BASE}/dashboard`);
   if (!res.ok) throw new Error("Failed to fetch dashboard metrics.");
   return res.json();
 }
 
+
 export async function fetchSystemStatus(): Promise<SystemStatus> {
   const res = await fetch(`${API_BASE}/system/status`);
   if (!res.ok) throw new Error("Failed to fetch system status.");
   return res.json();
 }
+
 
 export function getReportDownloadUrl(analysisId: string): string {
   return `${API_BASE}/analyses/${analysisId}/report`;
@@ -118,6 +133,7 @@ export async function fetchAssetDetail(assetId: string): Promise<ImageMetadata> 
   if (!res.ok) throw new Error(`Failed to fetch image asset ${assetId}.`);
   return res.json();
 }
+
 
 export async function searchStacScenes(payload: {
   bbox: [number, number, number, number];
@@ -141,6 +157,7 @@ export async function searchStacScenes(payload: {
   return res.json();
 }
 
+
 export async function importStacScene(payload: {
   item_id: string;
   collection: "sentinel-2-l2a" | "sentinel-1-rtc";
@@ -159,6 +176,7 @@ export async function importStacScene(payload: {
   return res.json();
 }
 
+
 export async function getStacJobStatus(jobId: string): Promise<StacJobStatusResponse> {
   const res = await fetch(`${API_BASE}/stac/jobs/${jobId}`);
   if (!res.ok) {
@@ -166,4 +184,125 @@ export async function getStacJobStatus(jobId: string): Promise<StacJobStatusResp
     throw new Error(err.detail || "Failed to check STAC job status.");
   }
   return res.json();
+}
+
+
+export async function fetchAppSettings(): Promise<AppSettings> {
+  const res = await fetch(`${API_BASE}/settings`);
+  if (!res.ok) throw new Error("Failed to load application settings.");
+  return res.json();
+}
+
+
+export async function updateAppSettings(payload: Partial<AppSettings>): Promise<AppSettings> {
+  const res = await fetch(`${API_BASE}/settings`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Failed to save settings." }));
+    throw new Error(err.detail || "Failed to save settings.");
+  }
+  return res.json();
+}
+
+
+export async function fetchIntegrationsStatus(refresh = false): Promise<IntegrationStatusItem[]> {
+  const res = await fetch(`${API_BASE}/integrations/status${refresh ? "?refresh=true" : ""}`);
+  if (!res.ok) throw new Error("Failed to fetch integrations status.");
+  return res.json();
+}
+
+
+export async function fetchApiKeys(): Promise<ApiKeyItem[]> {
+  const res = await fetch(`${API_BASE}/keys`);
+  if (!res.ok) throw new Error("Failed to fetch API keys.");
+  return res.json();
+}
+
+
+export async function createApiKey(label: string): Promise<ApiKeyCreatedResponse> {
+  const res = await fetch(`${API_BASE}/keys`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ label }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Failed to create API key." }));
+    throw new Error(err.detail || "Failed to create API key.");
+  }
+  return res.json();
+}
+
+
+export async function revokeApiKey(id: string): Promise<{ status: string; id: string }> {
+  const res = await fetch(`${API_BASE}/keys/${id}`, { method: "DELETE" });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Failed to revoke API key." }));
+    throw new Error(err.detail || "Failed to revoke API key.");
+  }
+  return res.json();
+}
+
+
+export async function runCrossSensorIntelligence(payload: {
+  bbox: [number, number, number, number];
+  target_date: string;
+  max_gap_days?: number;
+  cloud_max?: number;
+}): Promise<AnalysisResponse> {
+  const res = await fetch(`${API_BASE}/intelligence/cross-sensor`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Cross-sensor analysis failed." }));
+    throw new Error(err.detail || "Cross-sensor analysis failed.");
+  }
+  return res.json();
+}
+
+
+export async function fetchIndianCities(): Promise<IndianCity[]> {
+  const res = await fetch(`${API_BASE}/memory/cities`);
+  if (!res.ok) throw new Error("Failed to load Indian cities.");
+  const data = await res.json();
+  return data.cities;
+}
+
+export async function createMemoryTimeline(payload: {
+  name: string;
+  bbox: [number, number, number, number];
+  years?: number[];
+  season_start_month?: number;
+  season_end_month?: number;
+}): Promise<MemoryTimeline> {
+  const res = await fetch(`${API_BASE}/memory/timelines`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Failed to build timeline." }));
+    throw new Error(err.detail || "Failed to build Earth Memory timeline.");
+  }
+  return res.json();
+}
+
+export async function listMemoryTimelines(): Promise<MemoryTimeline[]> {
+  const res = await fetch(`${API_BASE}/memory/timelines`);
+  if (!res.ok) throw new Error("Failed to load saved timelines.");
+  return res.json();
+}
+
+export async function getMemoryTimeline(id: string): Promise<MemoryTimeline> {
+  const res = await fetch(`${API_BASE}/memory/timelines/${id}`);
+  if (!res.ok) throw new Error("Failed to fetch Earth Memory timeline.");
+  return res.json();
+}
+
+export function getMemoryTimelineCsvUrl(id: string): string {
+  return `${API_BASE}/memory/timelines/${id}/csv`;
 }

@@ -22,20 +22,25 @@ import {
   ShieldCheck,
   Zap,
   Info,
-  Globe
+  Globe,
+  Radar,
+  History as HistoryIcon
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchSamplePresets } from "@/lib/api";
 import { SamplePreset } from "@/types";
+import { useLanguage } from "@/lib/i18n";
 
 const NAV_ITEMS = [
-  { name: "Dashboard", href: "/", icon: LayoutDashboard },
-  { name: "Explore", href: "/explore", icon: Globe },
-  { name: "Analysis Studio", href: "/analyze", icon: Layers },
-  { name: "History", href: "/history", icon: History },
-  { name: "Reports", href: "/reports", icon: FileText },
-  { name: "Settings", href: "/settings", icon: Settings },
-  { name: "About & Arch", href: "/about", icon: Info },
+  { key: "nav.dashboard", href: "/", icon: LayoutDashboard },
+  { key: "nav.explore", href: "/explore", icon: Globe },
+  { key: "nav.intelligence", href: "/intelligence", icon: Radar },
+  { key: "nav.memory", href: "/memory", icon: HistoryIcon },
+  { key: "nav.analyze", href: "/analyze", icon: Layers },
+  { key: "nav.history", href: "/history", icon: History },
+  { key: "nav.reports", href: "/reports", icon: FileText },
+  { key: "nav.settings", href: "/settings", icon: Settings },
+  { key: "nav.about", href: "/about", icon: Info },
 ];
 
 const PRESET_ICONS: Record<string, { icon: any; color: string; bg: string }> = {
@@ -56,6 +61,7 @@ interface SidebarProps {
 export function Sidebar({ isOpen, onClose, onSelectPreset }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useLanguage();
   const [presets, setPresets] = useState<SamplePreset[]>([]);
 
   useEffect(() => {
@@ -138,7 +144,7 @@ export function Sidebar({ isOpen, onClose, onSelectPreset }: SidebarProps) {
                 >
                   <div className="flex items-center space-x-3">
                     <Icon className={cn("h-4 w-4 transition-colors", isActive ? "text-teal-600 dark:text-teal-400" : "text-muted-foreground group-hover:text-foreground")} />
-                    <span>{item.name}</span>
+                    <span>{t(item.key)}</span>
                   </div>
                   {isActive && (
                     <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />

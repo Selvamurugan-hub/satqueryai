@@ -8,6 +8,7 @@ from backend.app.analysis.base import tool_registry
 import backend.app.analysis.single_image
 import backend.app.analysis.change_detection
 import backend.app.analysis.optical_sar
+import backend.app.analysis.cross_sensor
 import backend.app.analysis.localization
 import backend.app.analysis.vqa
 
@@ -30,6 +31,8 @@ class AgentController:
         parameters: Optional[Dict[str, Any]] = None,
         primary_raster_path: Optional[str] = None,
         primary_band_names: Optional[list] = None,
+        secondary_raster_path: Optional[str] = None,
+        secondary_band_names: Optional[list] = None,
     ) -> Dict[str, Any]:
         start_time = time.time()
 
@@ -49,12 +52,15 @@ class AgentController:
         )
 
         # 2. Input & Modality Validation
-        if task_type in ["CHANGE_DETECTION", "OPTICAL_SAR_ANALYSIS"] and not has_secondary:
+        if task_type in ["CHANGE_DETECTION", "OPTICAL_SAR_ANALYSIS", "CROSS_SENSOR"] and not has_secondary:
             # If user requested change detection or optical-SAR without a second image, fallback gracefully
             if "change" in (query or "").lower():
                 task_type = "SINGLE_IMAGE_ANALYSIS"
             else:
                 task_type = "VISUAL_QUESTION_ANSWERING"
+        elif task_type == "OPTICAL_SAR_ANALYSIS" and primary_raster_path and secondary_raster_path:
+            # Use georeferenced CrossSensorAnalyzer when both assets have GeoTIFF raster_path
+            task_type = "CROSS_SENSOR"
 
         # 3. Resolve Tool from Registry
         tool = tool_registry.get_tool_for_task(task_type)
@@ -71,6 +77,8 @@ class AgentController:
             "secondary_modality": secondary_modality,
             "raster_path": primary_raster_path,
             "band_names": primary_band_names,
+            "secondary_raster_path": secondary_raster_path,
+            "secondary_band_names": secondary_band_names,
         }
 
         # 5. Execute Tool Pipeline

@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
-import "leaflet-draw";
-import "leaflet-draw/dist/leaflet.draw.css";
-import { MapContainer, Rectangle, TileLayer, useMap } from "react-leaflet";
+import {
+  AoiBBox,
+  AoiMapPicker,
+  measureAoiBbox,
+} from "@/components/stac/AoiMapPicker";
 import {
   AlertCircle,
   Calendar,
@@ -24,42 +24,9 @@ import {
 import { StacSceneItem } from "@/types";
 import { getStacJobStatus, importStacScene, searchStacScenes } from "@/lib/api";
 
-type BBox = [number, number, number, number]; // [west, south, east, north]
+type BBox = AoiBBox;
 
-const INDIA_BOUNDS = { west: 68, south: 6, east: 98, north: 37 };
-const MAX_SIDE_KM = 15;
-
-function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371.0;
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a));
-}
-
-function measureBbox(bbox: BBox) {
-  const [west, south, east, north] = bbox;
-  const midLat = (south + north) / 2;
-  const midLon = (west + east) / 2;
-  const widthKm = haversineKm(midLat, west, midLat, east);
-  const heightKm = haversineKm(south, midLon, north, midLon);
-  const insideIndia =
-    west >= INDIA_BOUNDS.west &&
-    south >= INDIA_BOUNDS.south &&
-    east <= INDIA_BOUNDS.east &&
-    north <= INDIA_BOUNDS.north;
-  const sizeOk = widthKm <= MAX_SIDE_KM && heightKm <= MAX_SIDE_KM;
-  return {
-    widthKm,
-    heightKm,
-    insideIndia,
-    sizeOk,
-    isValid: insideIndia && sizeOk && west < east && south < north,
-  };
-}
+const measureBbox = measureAoiBbox;
 
 function defaultDateRange() {
   const end = new Date();
@@ -69,94 +36,6 @@ function defaultDateRange() {
     start: start.toISOString().slice(0, 10),
     end: end.toISOString().slice(0, 10),
   };
-}
-
-interface AoiDrawControllerProps {
-  bbox: BBox | null;
-  onBboxChange: (bbox: BBox | null) => void;
-  flyTarget: { lat: number; lon: number; zoom: number; nonce: number } | null;
-}
-
-function AoiDrawController({ bbox, onBboxChange, flyTarget }: AoiDrawControllerProps) {
-  const map = useMap();
-  const featureGroupRef = useRef<L.FeatureGroup | null>(null);
-
-  useEffect(() => {
-    if (!flyTarget) return;
-    map.flyTo([flyTarget.lat, flyTarget.lon], flyTarget.zoom, { duration: 0.8 });
-  }, [flyTarget, map]);
-
-  useEffect(() => {
-    const drawnItems = new L.FeatureGroup();
-    featureGroupRef.current = drawnItems;
-    map.addLayer(drawnItems);
-
-    const drawControl = new L.Control.Draw({
-      position: "topright",
-      draw: {
-        rectangle: {
-          shapeOptions: {
-            color: "#06b6d4",
-            weight: 2,
-            fillOpacity: 0.15,
-          },
-        },
-        polygon: false,
-        polyline: false,
-        circle: false,
-        circlemarker: false,
-        marker: false,
-      },
-      edit: {
-        featureGroup: drawnItems,
-        edit: false,
-        remove: true,
-      },
-    });
-    map.addControl(drawControl);
-
-    const handleCreated = (e: any) => {
-      drawnItems.clearLayers();
-      const layer = e.layer;
-      drawnItems.addLayer(layer);
-      const b = layer.getBounds();
-      onBboxChange([
-        Number(b.getWest().toFixed(5)),
-        Number(b.getSouth().toFixed(5)),
-        Number(b.getEast().toFixed(5)),
-        Number(b.getNorth().toFixed(5)),
-      ]);
-    };
-
-    const handleDeleted = () => {
-      drawnItems.clearLayers();
-      onBboxChange(null);
-    };
-
-    map.on(L.Draw.Event.CREATED, handleCreated);
-    map.on(L.Draw.Event.DELETED, handleDeleted);
-
-    return () => {
-      map.off(L.Draw.Event.CREATED, handleCreated);
-      map.off(L.Draw.Event.DELETED, handleDeleted);
-      map.removeControl(drawControl);
-      map.removeLayer(drawnItems);
-    };
-  }, [map, onBboxChange]);
-
-  return bbox ? (
-    <Rectangle
-      bounds={[
-        [bbox[1], bbox[0]],
-        [bbox[3], bbox[2]],
-      ]}
-      pathOptions={{
-        color: measureBbox(bbox).isValid ? "#06b6d4" : "#ef4444",
-        weight: 2,
-        fillOpacity: 0.15,
-      }}
-    />
-  ) : null;
 }
 
 export function StacSearchPanel() {
@@ -539,24 +418,12 @@ export function StacSearchPanel() {
 
         {/* Right: Interactive Leaflet Map (7 cols) */}
         <div className="lg:col-span-7">
-          <div className="h-[620px] w-full overflow-hidden rounded-2xl border border-border shadow-soft relative z-0">
-            <MapContainer
-              center={[20.5937, 78.9629]}
-              zoom={5}
-              className="h-full w-full"
-              scrollWheelZoom={true}
-            >
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
-              <AoiDrawController
-                bbox={bbox}
-                onBboxChange={setBbox}
-                flyTarget={flyTarget}
-              />
-            </MapContainer>
-          </div>
+          <AoiMapPicker
+            bbox={bbox}
+            onBboxChange={setBbox}
+            flyTarget={flyTarget}
+            heightClassName="h-[620px]"
+          />
         </div>
       </div>
     </div>
