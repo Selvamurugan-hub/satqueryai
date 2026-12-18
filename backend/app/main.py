@@ -1,9 +1,11 @@
+import logging
 import os
+import uuid
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from backend.app.core.config import settings
@@ -46,8 +48,27 @@ app = FastAPI(
     redoc_url="/redoc"
 )
 
+logger = logging.getLogger(__name__)
+
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
+    return JSONResponse(
+        status_code=429,
+        content={"error": "Rate limit exceeded", "detail": str(exc.detail)},
+    )
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    ref_id = str(uuid.uuid4())[:8]
+    logger.exception("Unhandled error reference_id=%s path=%s", ref_id, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error", "reference_id": ref_id},
+    )
 
 # CORS Configuration
 app.add_middleware(

@@ -1,5 +1,6 @@
 from typing import List, Dict, Any, Optional, Literal
-from pydantic import BaseModel, Field, ConfigDict
+from uuid import UUID
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from datetime import datetime
 
 class ImageMetadata(BaseModel):
@@ -188,11 +189,33 @@ class ExecutionSummary(BaseModel):
     hardware_accelerator: str = "CPU (NumPy/OpenCV Engine)"
 
 class AnalysisRequest(BaseModel):
-    query: str
+    query: str = Field(..., min_length=1, max_length=1000)
     primary_image_id: str
     secondary_image_id: Optional[str] = None
-    task_override: Optional[str] = None
+    task_override: Optional[
+        Literal[
+            "SINGLE_IMAGE_ANALYSIS",
+            "CHANGE_DETECTION",
+            "OPTICAL_SAR_ANALYSIS",
+            "CROSS_SENSOR",
+            "OBJECT_LOCALIZATION",
+            "VISUAL_QUESTION_ANSWERING",
+            "GENERAL_IMAGE_ANALYSIS",
+        ]
+    ] = None
     parameters: Optional[Dict[str, Any]] = None
+
+    @field_validator("primary_image_id")
+    @classmethod
+    def validate_primary_uuid(cls, v: str) -> str:
+        return str(UUID(v))
+
+    @field_validator("secondary_image_id")
+    @classmethod
+    def validate_secondary_uuid(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or v == "":
+            return None
+        return str(UUID(v))
 
 class AnalysisResponse(BaseModel):
     id: str

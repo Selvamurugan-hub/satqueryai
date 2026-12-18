@@ -1,3 +1,4 @@
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -50,7 +51,7 @@ def test_history_save_reopen_and_highlight_payload_shape(tmp_path: Path):
     preview_path = tmp_path / "urban_tile.png"
     Image.fromarray(img_arr, mode="RGB").save(str(preview_path))
 
-    asset_id = "test-r1-urban-asset"
+    asset_id = str(uuid.uuid4())
     bounds = [76.92, 10.98, 76.98, 11.04]
     db = SessionLocal()
     try:

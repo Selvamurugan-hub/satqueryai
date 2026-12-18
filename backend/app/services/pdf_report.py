@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import datetime
+from xml.sax.saxutils import escape
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 from reportlab.platypus import (
@@ -95,21 +96,21 @@ def generate_pdf_report(analysis_data: dict, primary_img_path: str, secondary_im
     story.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor('#0284C7'), spaceBefore=4, spaceAfter=12))
 
     # 2. Metadata Grid Table
-    task_type = analysis_data.get("task_type", "GENERAL_IMAGE_ANALYSIS")
-    query_text = analysis_data.get("user_query") or "Standard automated spatial extraction"
-    timestamp = analysis_data.get("created_at") or datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
+    task_type = escape(str(analysis_data.get("task_type", "GENERAL_IMAGE_ANALYSIS")))
+    query_text = escape(str(analysis_data.get("user_query") or "Standard automated spatial extraction"))
+    timestamp = escape(str(analysis_data.get("created_at") or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")))
     confidence = analysis_data.get("confidence")
     conf_str = f"{int(confidence * 100)}%" if confidence is not None else "N/A"
     is_baseline = analysis_data.get("is_baseline", True)
     mode_str = "BASELINE / DEMO MODE" if is_baseline else "NEURAL AI INFERENCE"
 
     meta_data = [
-        [Paragraph("<b>Analysis ID:</b>", body_style), Paragraph(str(analysis_id), body_style),
-         Paragraph("<b>Date/Time:</b>", body_style), Paragraph(str(timestamp)[:19], body_style)],
+        [Paragraph("<b>Analysis ID:</b>", body_style), Paragraph(escape(str(analysis_id)), body_style),
+         Paragraph("<b>Date/Time:</b>", body_style), Paragraph(timestamp[:19], body_style)],
         [Paragraph("<b>Detected Task:</b>", body_style), Paragraph(f"<b>{task_type}</b>", bold_body_style),
          Paragraph("<b>Pipeline Mode:</b>", body_style), Paragraph(mode_str, badge_style)],
         [Paragraph("<b>User Query:</b>", body_style), Paragraph(f"<i>\"{query_text}\"</i>", body_style),
-         Paragraph("<b>Confidence:</b>", body_style), Paragraph(f"<b>{conf_str}</b> ({analysis_data.get('confidence_label', '')[:25]})", body_style)]
+         Paragraph("<b>Confidence:</b>", body_style), Paragraph(f"<b>{conf_str}</b> ({escape(str(analysis_data.get('confidence_label', '')[:25]))})", body_style)]
     ]
 
     t_meta = Table(meta_data, colWidths=[1.1*inch, 2.3*inch, 1.1*inch, 2.5*inch])
@@ -125,7 +126,7 @@ def generate_pdf_report(analysis_data: dict, primary_img_path: str, secondary_im
 
     # 3. Natural Language Synthesis & Key Findings
     story.append(Paragraph("1. Executive Summary & Natural Language Answer", section_heading))
-    nl_answer = analysis_data.get("natural_language_answer", "")
+    nl_answer = escape(str(analysis_data.get("natural_language_answer", "")))
     story.append(Paragraph(nl_answer, body_style))
     story.append(Spacer(1, 8))
 
@@ -133,7 +134,7 @@ def generate_pdf_report(analysis_data: dict, primary_img_path: str, secondary_im
     if findings:
         story.append(Paragraph("<b>Key Analytical Findings:</b>", bold_body_style))
         for item in findings:
-            story.append(Paragraph(f"&bull; {item}", body_style))
+            story.append(Paragraph(f"&bull; {escape(str(item))}", body_style))
         story.append(Spacer(1, 10))
 
     # 4. Input Images & Visual Evidence

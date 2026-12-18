@@ -1,3 +1,5 @@
+import io
+import logging
 import os
 import uuid
 import datetime
@@ -7,12 +9,17 @@ from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Q
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 import cv2
+import rasterio
 from PIL import Image
 
 from backend.app.core.audit import write_audit_log
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
+from backend.app.core.limiter import limiter
 from backend.app.core.security import require_api_key, require_role
+
+Image.MAX_IMAGE_PIXELS = 25_000_000
+logger = logging.getLogger(__name__)
 from backend.app.models.analysis import ImageAsset, AnalysisRecord, User
 from backend.app.schemas.analysis import (
     UploadResponse, ImageMetadata, AnalysisRequest, AnalysisResponse,
@@ -78,6 +85,7 @@ def _save_and_inspect_image(file_bytes: bytes, original_filename: str, modality:
     return asset
 
 @router.post("/upload", response_model=UploadResponse)
+@limiter.limit(lambda: settings.RATE_LIMIT_UPLOAD)
 async def upload_image(
     request: Request,
     file: UploadFile = File(...),
@@ -86,8 +94,44 @@ async def upload_image(
     current_user: User = Depends(require_role("analyst", "admin")),
 ):
     """Upload a satellite/remote sensing image (Optical, SAR, Multispectral)."""
+    if not file.filename or not file.filename.strip():
+        raise HTTPException(status_code=400, detail="Uploaded file must have a valid filename.")
+
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    chunks = []
+    total_size = 0
+    while True:
+        chunk = await file.read(65536)
+        if not chunk:
+            break
+        total_size += len(chunk)
+        if total_size > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File exceeds maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB} MB.",
+            )
+        chunks.append(chunk)
+    content = b"".join(chunks)
+
+    # Verify real image content with PIL or rasterio (not extension only)
+    verified = False
     try:
-        content = await file.read()
+        with Image.open(io.BytesIO(content)) as pil_img:
+            pil_img.verify()
+        verified = True
+    except Exception:
+        try:
+            with rasterio.MemoryFile(content) as memfile:
+                with memfile.open() as src:
+                    _ = src.width, src.height
+            verified = True
+        except Exception:
+            verified = False
+
+    if not verified:
+        raise HTTPException(status_code=400, detail="Invalid or corrupted image file.")
+
+    try:
         asset = _save_and_inspect_image(content, file.filename, modality, db)
         write_audit_log(db, request, "upload", f"assets/{asset.id}", f"modality={asset.modality}", user=current_user)
         return UploadResponse(
@@ -96,8 +140,10 @@ async def upload_image(
         )
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to process upload: {str(e)}")
+    except Exception:
+        ref_id = str(uuid.uuid4())[:8]
+        logger.exception("Upload processing failed reference_id=%s", ref_id)
+        raise HTTPException(status_code=500, detail=f"Failed to process upload (ref: {ref_id}).")
 
 @router.get("/samples")
 def get_sample_presets():
@@ -254,6 +300,7 @@ def get_image_asset(
 
 
 @router.post("/analyze", response_model=AnalysisResponse)
+@limiter.limit(lambda: settings.RATE_LIMIT_ANALYZE)
 def analyze_satellite_query(
     request: Request,
     payload: AnalysisRequest,
@@ -271,6 +318,8 @@ def analyze_satellite_query(
     secondary_asset = None
     if payload.secondary_image_id:
         secondary_asset = db.query(ImageAsset).filter(ImageAsset.id == payload.secondary_image_id).first()
+        if not secondary_asset:
+            raise HTTPException(status_code=404, detail="Secondary image asset not found.")
 
     try:
         raw_result = agent_controller.process_query(
@@ -344,8 +393,10 @@ def analyze_satellite_query(
         )
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Analysis pipeline error: {str(e)}")
+    except Exception:
+        ref_id = str(uuid.uuid4())[:8]
+        logger.exception("Analysis pipeline failed reference_id=%s", ref_id)
+        raise HTTPException(status_code=500, detail=f"Analysis pipeline error (ref: {ref_id}).")
 
 @router.get("/analyses", response_model=List[HistoryItem])
 def list_analyses(
