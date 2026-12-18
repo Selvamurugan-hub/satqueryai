@@ -4,6 +4,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from backend.app.core.audit import write_audit_log
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.limiter import limiter
@@ -63,13 +64,16 @@ async def login(request: Request, db: Session = Depends(get_db)):
             pass
 
     if not username or not password:
+        write_audit_log(db, request, "login_failure", "auth/login", "Missing credentials", username=username or "unknown")
         raise HTTPException(status_code=401, detail="Invalid username or password.")
 
     user = db.query(User).filter(User.username == username).first()
     if not user or not verify_password(password, user.password_hash):
+        write_audit_log(db, request, "login_failure", "auth/login", "Invalid credentials", username=username)
         raise HTTPException(status_code=401, detail="Invalid username or password.")
 
     token = create_access_token(user_id=user.id, username=user.username, role=user.role)
+    write_audit_log(db, request, "login_success", "auth/login", f"role={user.role}", user=user)
     return LoginResponse(
         access_token=token,
         token_type="bearer",

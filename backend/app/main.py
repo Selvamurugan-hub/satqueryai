@@ -10,6 +10,7 @@ from backend.app.core.config import settings
 from backend.app.core.database import engine, Base, SessionLocal, ensure_schema_migrations
 from backend.app.core.limiter import limiter
 from backend.app.api.auth import router as auth_router, seed_demo_users
+from backend.app.api.audit import router as audit_router
 from backend.app.api.endpoints import router as api_router
 from backend.app.api.stac import router as stac_router
 from backend.app.api.settings_api import router as settings_router
@@ -59,6 +60,7 @@ app.add_middleware(
 
 # Include API Routers FIRST
 app.include_router(auth_router, prefix=settings.API_V1_PREFIX)
+app.include_router(audit_router, prefix=settings.API_V1_PREFIX)
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 app.include_router(stac_router, prefix=settings.API_V1_PREFIX)
 app.include_router(settings_router, prefix=settings.API_V1_PREFIX)

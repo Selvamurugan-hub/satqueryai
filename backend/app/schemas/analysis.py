@@ -253,3 +253,16 @@ class UserMeResponse(BaseModel):
     id: str
     username: str
     role: str
+
+
+class AuditLogItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    user_id: Optional[str] = None
+    username: Optional[str] = None
+    action: str
+    resource: str
+    details: Optional[str] = None
+    ip: Optional[str] = None
+    created_at: datetime

@@ -11,10 +11,11 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
+from backend.app.core.audit import write_audit_log
 from backend.app.core.database import get_db
 from backend.app.core.limiter import limiter
-from backend.app.core.security import hash_api_key, require_api_key
-from backend.app.models.analysis import ApiKey, AppSetting
+from backend.app.core.security import get_optional_current_user, hash_api_key, require_api_key
+from backend.app.models.analysis import ApiKey, AppSetting, User
 from backend.app.schemas.analysis import (
     ApiKeyCreatedResponse,
     ApiKeyCreateRequest,
@@ -178,6 +179,7 @@ def create_api_key(
     )
     db.add(record)
     db.commit()
+    write_audit_log(db, request, "api_key_create", f"keys/{key_id}", f"label={record.label}")
     return ApiKeyCreatedResponse(
         id=key_id,
         label=record.label,
@@ -189,6 +191,7 @@ def create_api_key(
 
 @router.delete("/keys/{key_id}")
 def revoke_api_key(
+    request: Request,
     key_id: str,
     db: Session = Depends(get_db),
     _auth=Depends(require_api_key),
@@ -198,4 +201,5 @@ def revoke_api_key(
         raise HTTPException(status_code=404, detail="API key not found.")
     record.revoked = 1
     db.commit()
+    write_audit_log(db, request, "api_key_delete", f"keys/{key_id}", f"prefix={record.prefix}")
     return {"status": "revoked", "id": key_id}

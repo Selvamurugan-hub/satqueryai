@@ -3,12 +3,13 @@ import uuid
 import datetime
 from pathlib import Path
 from typing import List, Optional
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Query
+from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 import cv2
 from PIL import Image
 
+from backend.app.core.audit import write_audit_log
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.security import require_api_key, require_role
@@ -78,6 +79,7 @@ def _save_and_inspect_image(file_bytes: bytes, original_filename: str, modality:
 
 @router.post("/upload", response_model=UploadResponse)
 async def upload_image(
+    request: Request,
     file: UploadFile = File(...),
     modality: str = Form("OPTICAL"),
     db: Session = Depends(get_db),
@@ -87,6 +89,7 @@ async def upload_image(
     try:
         content = await file.read()
         asset = _save_and_inspect_image(content, file.filename, modality, db)
+        write_audit_log(db, request, "upload", f"assets/{asset.id}", f"modality={asset.modality}", user=current_user)
         return UploadResponse(
             image=asset_to_metadata(asset),
             message="Satellite image uploaded and profiled successfully."
@@ -252,7 +255,8 @@ def get_image_asset(
 
 @router.post("/analyze", response_model=AnalysisResponse)
 def analyze_satellite_query(
-    request: AnalysisRequest,
+    request: Request,
+    payload: AnalysisRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("analyst", "admin")),
 ):
@@ -260,22 +264,22 @@ def analyze_satellite_query(
     Central AI Agent Vision-Language Remote Sensing Query Endpoint.
     Routes natural language query + satellite raster(s) through Agent Controller.
     """
-    primary_asset = db.query(ImageAsset).filter(ImageAsset.id == request.primary_image_id).first()
+    primary_asset = db.query(ImageAsset).filter(ImageAsset.id == payload.primary_image_id).first()
     if not primary_asset:
         raise HTTPException(status_code=404, detail="Primary image asset not found.")
 
     secondary_asset = None
-    if request.secondary_image_id:
-        secondary_asset = db.query(ImageAsset).filter(ImageAsset.id == request.secondary_image_id).first()
+    if payload.secondary_image_id:
+        secondary_asset = db.query(ImageAsset).filter(ImageAsset.id == payload.secondary_image_id).first()
 
     try:
         raw_result = agent_controller.process_query(
-            query=request.query,
+            query=payload.query,
             primary_image_path=primary_asset.file_path,
             secondary_image_path=secondary_asset.file_path if secondary_asset else None,
             secondary_modality=secondary_asset.modality if secondary_asset else None,
-            task_override=request.task_override,
-            parameters=request.parameters,
+            task_override=payload.task_override,
+            parameters=payload.parameters,
             primary_raster_path=primary_asset.raster_path,
             primary_band_names=primary_asset.band_names,
             secondary_raster_path=secondary_asset.raster_path if secondary_asset else None,
@@ -289,7 +293,7 @@ def analyze_satellite_query(
             id=analysis_id,
             user_id=current_user.id,
             task_type=raw_result["task_type"],
-            user_query=request.query,
+            user_query=payload.query,
             primary_image_id=primary_asset.id,
             secondary_image_id=secondary_asset.id if secondary_asset else None,
             status="COMPLETED",
@@ -306,6 +310,7 @@ def analyze_satellite_query(
         )
         db.add(record)
         db.commit()
+        write_audit_log(db, request, "analyze", f"analyses/{analysis_id}", f"task={raw_result['task_type']}", user=current_user)
 
         visual_items = [
             VisualEvidenceItem(**ev) for ev in raw_result.get("visual_evidences", [])
@@ -320,7 +325,7 @@ def analyze_satellite_query(
         return AnalysisResponse(
             id=analysis_id,
             task_type=raw_result["task_type"],
-            user_query=request.query,
+            user_query=payload.query,
             natural_language_answer=raw_result["natural_language_answer"],
             confidence=raw_result.get("confidence"),
             confidence_label=raw_result.get("confidence_label", "Baseline Metric"),
@@ -432,6 +437,7 @@ def get_analysis_detail(
 
 @router.delete("/analyses/{analysis_id}")
 def delete_analysis(
+    request: Request,
     analysis_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("analyst", "admin")),
@@ -446,10 +452,12 @@ def delete_analysis(
     
     db.delete(record)
     db.commit()
+    write_audit_log(db, request, "delete_analysis", f"analyses/{analysis_id}", "", user=current_user)
     return {"status": "success", "message": f"Analysis {analysis_id} deleted."}
 
 @router.delete("/analyses")
 def clear_all_analyses(
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("admin")),
     _auth=Depends(require_api_key),
@@ -457,10 +465,12 @@ def clear_all_analyses(
     """Clear all analysis records from history."""
     db.query(AnalysisRecord).delete()
     db.commit()
+    write_audit_log(db, request, "clear_history", "analyses", "Cleared all history", user=current_user)
     return {"status": "success", "message": "All analysis history cleared."}
 
 @router.get("/analyses/{analysis_id}/report")
 def download_analysis_report(
+    request: Request,
     analysis_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("analyst", "admin")),
@@ -495,6 +505,7 @@ def download_analysis_report(
         primary_img_path=primary_asset.file_path if primary_asset else None,
         secondary_img_path=secondary_asset.file_path if secondary_asset else None
     )
+    write_audit_log(db, request, "report_download", f"analyses/{analysis_id}/report", "", user=current_user)
 
     return FileResponse(
         path=pdf_file_path,

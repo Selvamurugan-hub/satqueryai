@@ -15,6 +15,19 @@ class User(Base):
     role = Column(String(20), nullable=False, default="analyst")  # "analyst" | "admin"
     created_at = Column(DateTime(timezone=True), default=_utc_now)
 
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id = Column(String(36), primary_key=True, index=True)
+    user_id = Column(String(36), nullable=True, index=True)
+    username = Column(String(64), nullable=True, index=True)
+    action = Column(String(64), nullable=False, index=True)
+    resource = Column(String(128), nullable=False)
+    details = Column(String(255), nullable=True)
+    ip = Column(String(64), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utc_now, index=True)
+
 class ImageAsset(Base):
     __tablename__ = "image_assets"
 
