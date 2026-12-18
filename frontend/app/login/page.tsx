@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Lock, User, ArrowRight, Compass } from "lucide-react";
+import { loginUser } from "@/lib/api";
 
 const SECTORS = [
   "Disaster management",
@@ -22,7 +23,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedUser = username.trim();
     if (!trimmedUser) {
@@ -33,21 +34,27 @@ export default function LoginPage() {
       setError("Please enter your password.");
       return;
     }
-    if (!sector) {
-      setError("Please select a sector.");
-      return;
-    }
 
     setError(null);
     setIsSubmitting(true);
 
-    // Store pending login user for the OTP verification step
-    sessionStorage.setItem(
-      "satquery-pending-user",
-      JSON.stringify({ username: trimmedUser, sector, startedAt: Date.now() })
-    );
-
-    router.push("/otp");
+    try {
+      const data = await loginUser(trimmedUser, password);
+      localStorage.setItem("satquery-token", data.access_token);
+      localStorage.setItem(
+        "satquery-user",
+        JSON.stringify({ username: data.username, role: data.role })
+      );
+      localStorage.setItem(
+        "satquery-auth",
+        JSON.stringify({ username: data.username, role: data.role, sector: sector || "General" })
+      );
+      router.push("/");
+    } catch (err: any) {
+      setError(err.message || "Invalid username or password.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (

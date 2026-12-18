@@ -23,6 +23,7 @@ import {
   FileText,
   Settings,
   Info,
+  Shield,
 } from "lucide-react";
 import { useTheme } from "@/lib/theme";
 import { useLanguage } from "@/lib/i18n";
@@ -49,6 +50,7 @@ export function Navbar() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [userRole, setUserRole] = useState<string>("analyst");
   const [notifications, setNotifications] = useState([
     { id: 1, title: "Engine Ready", desc: "Autonomous Task Router calibrated & active.", time: "Just now", read: false },
     { id: 2, title: "Report Generated", desc: "Urban Expansion PDF ready for download.", time: "5m ago", read: false },
@@ -96,11 +98,23 @@ export function Navbar() {
     }
   };
 
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("satquery-user");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.role) setUserRole(parsed.role);
+      }
+    } catch {}
+  }, [pathname]);
+
   const handleSignOut = () => {
+    localStorage.removeItem("satquery-token");
+    localStorage.removeItem("satquery-user");
     localStorage.removeItem("satquery-auth");
     sessionStorage.removeItem("satquery-pending-user");
     setIsMenuOpen(false);
-    router.push("/welcome");
+    router.push("/login");
   };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -357,6 +371,20 @@ export function Navbar() {
                   </Link>
                 );
               })}
+              {userRole === "admin" && (
+                <Link
+                  href="/audit"
+                  onClick={() => setIsMenuOpen(false)}
+                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                    pathname.startsWith("/audit")
+                      ? "bg-[#071426] text-white dark:bg-cyan-500/15 dark:text-cyan-300"
+                      : "text-slate-700 hover:bg-slate-100 hover:text-[#071426] dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white"
+                  }`}
+                >
+                  <Shield className="h-4 w-4 shrink-0" />
+                  <span>Audit Log</span>
+                </Link>
+              )}
             </nav>
 
             <div className="border-t border-slate-200 dark:border-white/10 p-3">
