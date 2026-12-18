@@ -41,6 +41,8 @@ def ensure_schema_migrations(target_engine=None):
                 conn.execute(text("ALTER TABLE analysis_records ADD COLUMN provenance JSON"))
             if "bounding_boxes" not in existing_ar:
                 conn.execute(text("ALTER TABLE analysis_records ADD COLUMN bounding_boxes JSON"))
+            if "user_id" not in existing_ar:
+                conn.execute(text("ALTER TABLE analysis_records ADD COLUMN user_id VARCHAR(36)"))
 
 def get_db():
     db = SessionLocal()

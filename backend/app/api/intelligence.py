@@ -12,8 +12,8 @@ from backend.app.api.helpers import asset_to_metadata
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.limiter import limiter
-from backend.app.core.security import require_api_key
-from backend.app.models.analysis import AnalysisRecord, ImageAsset
+from backend.app.core.security import get_optional_current_user, require_api_key
+from backend.app.models.analysis import AnalysisRecord, ImageAsset, User
 from backend.app.schemas.analysis import (
     AnalysisResponse,
     BoundingBox,
@@ -148,6 +148,7 @@ def run_cross_sensor_intelligence(
     request: Request,
     payload: CrossSensorRequest,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_current_user),
     _auth=Depends(require_api_key),
 ):
     """Pair least-cloudy Sentinel-2 L2A with nearest Sentinel-1 RTC within max_gap_days and fuse."""
@@ -282,6 +283,7 @@ def run_cross_sensor_intelligence(
     now = datetime.datetime.now(datetime.timezone.utc)
     record = AnalysisRecord(
         id=analysis_id,
+        user_id=current_user.id if current_user else None,
         task_type="CROSS_SENSOR",
         user_query=query_str,
         primary_image_id=s2_asset.id,

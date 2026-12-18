@@ -287,6 +287,7 @@ def analyze_satellite_query(
         
         record = AnalysisRecord(
             id=analysis_id,
+            user_id=current_user.id,
             task_type=raw_result["task_type"],
             user_query=request.query,
             primary_image_id=primary_asset.id,
@@ -350,6 +351,8 @@ def list_analyses(
 ):
     """Retrieve historical satellite analyses."""
     query = db.query(AnalysisRecord)
+    if current_user.role != "admin":
+        query = query.filter(AnalysisRecord.user_id == current_user.id)
     if task_type:
         query = query.filter(AnalysisRecord.task_type == task_type)
     
@@ -383,6 +386,8 @@ def get_analysis_detail(
     record = db.query(AnalysisRecord).filter(AnalysisRecord.id == analysis_id).first()
     if not record:
         raise HTTPException(status_code=404, detail="Analysis record not found.")
+    if current_user.role != "admin" and record.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Access denied to this analysis record.")
 
     primary_asset = db.query(ImageAsset).filter(ImageAsset.id == record.primary_image_id).first()
     secondary_asset = db.query(ImageAsset).filter(ImageAsset.id == record.secondary_image_id).first() if record.secondary_image_id else None
@@ -436,6 +441,8 @@ def delete_analysis(
     record = db.query(AnalysisRecord).filter(AnalysisRecord.id == analysis_id).first()
     if not record:
         raise HTTPException(status_code=404, detail="Analysis record not found.")
+    if current_user.role != "admin" and record.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Access denied to this analysis record.")
     
     db.delete(record)
     db.commit()
@@ -462,6 +469,8 @@ def download_analysis_report(
     record = db.query(AnalysisRecord).filter(AnalysisRecord.id == analysis_id).first()
     if not record:
         raise HTTPException(status_code=404, detail="Analysis record not found.")
+    if current_user.role != "admin" and record.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Access denied to this analysis record.")
 
     primary_asset = db.query(ImageAsset).filter(ImageAsset.id == record.primary_image_id).first()
     secondary_asset = db.query(ImageAsset).filter(ImageAsset.id == record.secondary_image_id).first() if record.secondary_image_id else None

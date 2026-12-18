@@ -243,6 +243,7 @@ def test_cross_sensor_endpoint_end_to_end_and_pdf(tmp_path, monkeypatch):
     resp = client.post(
         "/api/intelligence/cross-sensor",
         json={"bbox": COIMBATORE_BBOX, "target_date": (today - datetime.timedelta(days=5)).isoformat(), "max_gap_days": 3, "cloud_max": 30},
+        headers=get_auth_headers(client),
     )
     assert resp.status_code == 200
     body = resp.json()

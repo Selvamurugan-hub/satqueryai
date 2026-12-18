@@ -43,6 +43,7 @@ class AnalysisRecord(Base):
     __tablename__ = "analysis_records"
 
     id = Column(String(36), primary_key=True, index=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=True, index=True)
     task_type = Column(String(50), index=True, nullable=False)
     user_query = Column(Text, nullable=True)
     primary_image_id = Column(String(36), nullable=False)
