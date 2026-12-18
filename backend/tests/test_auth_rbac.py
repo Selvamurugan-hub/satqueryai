@@ -183,3 +183,42 @@ def test_rate_limit_returns_429():
         statuses.append(r.status_code)
     assert 429 in statuses
     limiter._storage.reset()
+
+
+def test_upload_and_analyze_rate_limit_429():
+    analyst_headers = get_auth_headers(client, "analyst1")
+    limiter._storage.reset()
+
+    # Upload limit is 10/minute: 11th request triggers 429
+    buf = io.BytesIO()
+    Image.new("RGB", (32, 32), color=(40, 120, 40)).save(buf, format="PNG")
+    png_bytes = buf.getvalue()
+
+    upload_codes = []
+    asset_id = None
+    for idx in range(12):
+        r = client.post(
+            "/api/upload",
+            files={"file": (f"rl_{idx}.png", png_bytes, "image/png")},
+            data={"modality": "OPTICAL"},
+            headers=analyst_headers,
+        )
+        upload_codes.append(r.status_code)
+        if r.status_code == 200 and asset_id is None:
+            asset_id = r.json()["image"]["id"]
+    assert 200 in upload_codes
+    assert 429 in upload_codes
+
+    # Analyze limit is 20/minute: normal 3-5 runs succeed (200), >20 triggers 429
+    limiter._storage.reset()
+    analyze_codes = []
+    for _ in range(22):
+        r = client.post(
+            "/api/analyze",
+            json={"query": "Analyze vegetation", "primary_image_id": asset_id},
+            headers=analyst_headers,
+        )
+        analyze_codes.append(r.status_code)
+    assert all(c == 200 for c in analyze_codes[:5])
+    assert 429 in analyze_codes
+    limiter._storage.reset()
