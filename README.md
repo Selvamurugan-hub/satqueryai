@@ -1,220 +1,111 @@
-# SatQuery AI 🛰️
+# SatQuery AI — Multimodal Satellite Intelligence Platform
 
-> **"Ask. Analyze. Understand Earth from Space."**  
-> *Production-Quality Full-Stack Multimodal Remote Sensing Intelligence Platform*  
-> *"SatQuery AI – An Interactive Vision-Language Assistant for Multimodal Remote Sensing Image Analysis through Text Queries."*
+> **"Ask. Analyze. Understand Earth from Space."**
 
----
-
-## 🌍 1. Overview & Problem Statement
-
-Remote sensing satellites produce gigabytes of optical, multispectral, and Synthetic Aperture Radar (SAR) imagery daily. However, extracting actionable intelligence traditionally requires complex GIS software, domain expertise in radiometric calibration, and manual spatial thresholding.
-
-**SatQuery AI** solves this by providing an **Agentic Vision-Language Remote Sensing Assistant**. Users upload raw satellite rasters and ask questions in natural language. An autonomous **Task Router** classifies user intent, delegates execution to specialized image-processing and computer vision pipelines, produces interactive visual evidence overlays, and generates publication-ready PDF intelligence reports — with **zero hallucinated AI claims** and verifiable scientific metrics.
+SatQuery AI lets analysts and administrators search near-real-time Sentinel-2 (optical) and Sentinel-1 (SAR) scenes over India, ask plain-language questions, inspect highlighted regions on a Leaflet map, measure areas in hectares, compare dates with `rasterio` NDVI/NDWI, and export EPSG:4326 GeoJSON and PDF reports.
 
 ---
 
-## 🏛️ 2. Architectural Design
+## Architecture
 
-```
-User Query + Satellite Image(s)
-            │
-            ▼
-┌──────────────────────────────────────────────────────────┐
-│              Next.js 14 Scientific Studio                │
-│    (Interactive Canvas, Split Slider, Layer Toggles)     │
-└───────────────────────────┬──────────────────────────────┘
-                            │ REST API
-                            ▼
-┌──────────────────────────────────────────────────────────┐
-│                  FastAPI Backend Gateway                 │
-└───────────────────────────┬──────────────────────────────┘
-                            │
-                            ▼
-┌──────────────────────────────────────────────────────────┐
-│             Autonomous Agent Controller                  │
-│       ┌──────────────────────────────────────────┐       │
-│       │ Multimodal Intent & Task Classifier      │       │
-│       └────────────────────┬─────────────────────┘       │
-│                            │                             │
-│       ┌────────────────────▼─────────────────────┐       │
-│       │ Specialized Remote Sensing Tool Registry │       │
-│       └────┬────────────┬─────────────┬──────────┘       │
-└────────────┼────────────┼─────────────┼──────────────────┘
-             │            │             │
-             ▼            ▼             ▼
-┌──────────────────┐┌─────────────┐┌────────────────────────┐
-│ Change Detection ││ Optical+SAR ││ Single Image & VQA     │
-│ - Registration   ││ - Speckle   ││ - VARI / GLI Index     │
-│ - SSIM Dissimilar││   Filter    ││ - Radiometric Histogram│
-│ - Otsu Morphology││ - HSV Fusion││ - Attention Heatmaps   │
-│ - Shift Cluster  ││ - Backscatt ││ - Bounding Box Ground  │
-└────────────┬─────┘└─────┬───────┘└────────────┬───────────┘
-             │            │                     │
-             └────────────┼─────────────────────┘
-                          │
-                          ▼
-┌──────────────────────────────────────────────────────────┐
-│         Visual Evidence & Telemetry Generator            │
-│   (Diff Maps, Overlays, Heatmaps, Bounding Boxes, DB)    │
-└───────────────────────────┬──────────────────────────────┘
-                            │
-                            ▼
-┌──────────────────────────────────────────────────────────┐
-│          ReportLab Automated PDF Report Engine           │
-└──────────────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+    U[User: Analyst / Admin] --> FE[Next.js 14 Studio & Dashboard]
+    FE -->|JWT Bearer + /api/*| GW[FastAPI Gateway + SlowAPI Rate Limiter]
+    GW --> AUTH[Auth / RBAC / AuditLog]
+    GW --> CTRL[AgentController + TaskClassifier]
+    CTRL --> TOOLS[Analyzers: SingleImage / ChangeDetection / CrossSensor / Localization / VQA]
+    TOOLS --> STAC[STAC Service: Earth Search S2 & Planetary Computer S1]
+    TOOLS --> OUT[GeoTIFF / PNG / GeoJSON / ReportLab PDF]
+    AUTH --> DB[(SQLite: users, image_assets, analysis_records, audit_logs)]
 ```
 
 ---
 
-## ✨ 3. Core Capabilities & Workflows
+## Prerequisites
 
-### 🔍 A. Autonomous Task Router
-- Automatically classifies natural language queries into:
-  - `CHANGE_DETECTION`
-  - `OPTICAL_SAR_ANALYSIS`
-  - `SINGLE_IMAGE_ANALYSIS`
-  - `OBJECT_LOCALIZATION`
-  - `VISUAL_QUESTION_ANSWERING`
-  - `GENERAL_IMAGE_ANALYSIS`
-
-### 🔄 B. Bi-Temporal Change Detection (`ChangeDetectionAnalyzer`)
-- **Spatial Alignment:** Feature matching & co-registration.
-- **Structural Similarity (SSIM):** Inverted structural dissimilarity heatmaps.
-- **Otsu Adaptive Thresholding & Morphology:** Removes high-frequency speckle noise and aggregates 8-connected change clusters.
-- **Spectral Shift Categorization:** Differentiates vegetation clearing (red), vegetation expansion (green), and urban/structural ground modifications (amber).
-- **Interactive UI:** Split-screen comparison slider with real-time before/after dragging.
-
-### 📡 C. Multimodal Optical + SAR Fusion (`OpticalSARAnalyzer`)
-- **Radar Denoising:** Bilateral / Lee-filter equivalent for radar speckle suppression.
-- **Backscatter Analysis:** Isolates specular reflection (water bodies) and high double-bounce dielectric returns (metallic hulls, vertical buildings).
-- **HSV Multimodal Synthesis:** Fuses optical spectral hue & saturation with all-weather microwave radar roughness (intensity).
-
-### 🌿 D. Single Image Spectral Profiling (`SingleImageAnalyzer`)
-- **Radiometric Bands:** R/G/B channel statistics, dynamic range, contrast metrics.
-- **Vegetation Indices:** Visible Atmospherically Resistant Index (VARI) & Green Leaf Index (GLI).
-- **Edge Density:** Canny & Sobel spatial complexity profiling.
-- **Radiometric Histograms:** Channel distribution graphs.
-
-### 🎯 E. Visual Question Answering & Object Grounding (`VQAAnalyzer` & `ObjectLocalizationAnalyzer`)
-- Grounding queries for buildings, water bodies, agricultural parcels, roads, and ships.
-- Generates pixel-accurate bounding box coordinates `[xmin, ymin, xmax, ymax]`, confidence scores, and query attention heatmaps.
-
-### 📄 F. Automated Intelligence PDF Dossier
-- Generates formatted, downloadable PDF intelligence reports via ReportLab containing metadata, executive summaries, side-by-side visual evidence overlays, and execution telemetry.
+- **Python** 3.10+ (tested on 3.13 in `C:\sq`)
+- **Node.js** 18+ & **npm**
+- *(Optional)* **Docker** & **Docker Compose**
 
 ---
 
-## 🛠️ 4. Technology Stack
+## Quick Start
 
-| Layer | Technologies |
-|---|---|
-| **Frontend** | Next.js 14+ (App Router), React 18, TypeScript, Tailwind CSS, Lucide Icons, Recharts |
-| **Backend** | Python 3.9+, FastAPI, Pydantic v2, Uvicorn, SQLAlchemy |
-| **Computer Vision & GIS** | OpenCV, NumPy, Scikit-Image, Pillow, SciPy, Matplotlib |
-| **Document Generation** | ReportLab |
-| **Database & Storage** | SQLite (PostgreSQL/PostGIS ready), Local Raster Storage |
-| **DevOps & Containers**| Docker, Docker Compose (Multi-stage builds) |
+### Option 1: Docker Compose (One-Command Setup)
+1. Copy `.env.example` to `.env` and fill in `SECRET_KEY`, `DEMO_ANALYST_PASSWORD`, and `DEMO_ADMIN_PASSWORD`.
+2. Build and start both non-root containers:
+   ```bash
+   docker compose up --build
+   ```
+   - Frontend: `http://localhost:3000`
+   - Backend API & Swagger: `http://127.0.0.1:8000/docs`
+
+### Option 2: Non-Docker Local Start
+- **Windows (PowerShell):**
+  ```powershell
+  .\start.ps1
+  ```
+- **Linux / macOS:**
+  ```bash
+  ./start.sh
+  ```
 
 ---
 
-## 🚀 5. Quick Start (Local Setup)
+## Environment Variables (`.env.example`)
 
-### Prerequisites
-- **Node.js** (v18+) & **npm**
-- **Python** (3.9+)
+| Variable | Description | Default | Required |
+|---|---|---|---|
+| `PROJECT_NAME` | Application title | `SatQuery AI` | No |
+| `VERSION` | API version string | `1.0.0` | No |
+| `NEXT_PUBLIC_BACKEND_URL` | Backend URL used by Next.js rewrites | `http://localhost:8000` | Yes |
+| `DATABASE_URL` | SQLAlchemy database connection string | `sqlite:///satquery.db` | Yes |
+| `MAX_UPLOAD_SIZE_MB` | Maximum raster upload size (MB) | `50` | No |
+| `SECRET_KEY` | JWT signing secret | Ephemeral random (set in `.env`) | Yes |
+| `JWT_ALGORITHM` | JWT algorithm | `HS256` | No |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | JWT token lifetime in minutes | `120` | No |
+| `DEMO_ANALYST_PASSWORD` | Seed password for `analyst1` | `""` (set in `.env`) | For demo |
+| `DEMO_ADMIN_PASSWORD` | Seed password for `admin1` | `""` (set in `.env`) | For demo |
+| `CORS_ORIGINS` | Allowed CORS origins (JSON list) | `["http://localhost:3000",...]` | No |
+| `RATE_LIMIT_LOGIN` | Rate limit on `/api/auth/login` | `5/minute` | No |
+| `RATE_LIMIT_UPLOAD` | Rate limit on `/api/upload` | `10/minute` | No |
+| `RATE_LIMIT_ANALYZE` | Rate limit on `/api/analyze` | `20/minute` | No |
 
-### Step 1: Clone and Set Up Backend
-```bash
-# Navigate to backend directory
-cd backend
+### Demo Accounts
+Passwords are configured in `.env` (see `.env.example`):
+- **Analyst:** `analyst1` (role: `analyst`)
+- **Admin:** `admin1` (role: `admin`)
 
-# Install Python dependencies
-pip install -r requirements.txt
+---
 
-# Start FastAPI server (Runs on port 8000)
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-*Backend Swagger Docs will be live at `http://127.0.0.1:8000/docs`*
+## Test & Benchmark Commands
 
-### Step 2: Set Up Frontend
-```bash
-# Navigate to frontend directory in another terminal
+```powershell
+# Backend unit, RBAC, GeoJSON & E2E tests with coverage
+C:\sq\Scripts\python.exe -m pytest backend/tests -v --cov=backend/app --cov-report=term-missing
+
+# Router (30+15 Qs), EuroSAT accuracy & Sentinel-2 Water IoU benchmark
+C:\sq\Scripts\python.exe -m backend.scripts.eval_metrics
+
+# End-to-end 10-query latency benchmark (< 15s SLA)
+C:\sq\Scripts\python.exe scripts/perf_check.py
+
+# Frontend TypeScript & production build
 cd frontend
-
-# Install Node dependencies
-npm install
-
-# Start Next.js development server (Runs on port 3000)
-npm run dev
+npx tsc --noEmit
+npm run build
 ```
-*Frontend Studio will be live at `http://localhost:3000`*
 
 ---
 
-## 🐳 6. Running with Docker Compose
+## Phase-2 Requirement-to-Feature Map
 
-To launch the full-stack system with a single command:
-
-```bash
-docker compose up --build
-```
-
-- **Frontend Application:** `http://localhost:3000`
-- **Backend API & Swagger:** `http://localhost:8000/docs`
-
----
-
-## 🔌 7. REST API Documentation
-
-| Method | Endpoint | Description |
+| Req | Feature | Implementation & Demo Steps |
 |---|---|---|
-| `POST` | `/api/upload` | Upload Optical/SAR/Multispectral raster (PNG, JPG, TIFF, GeoTIFF) |
-| `GET` | `/api/samples` | Retrieve pre-generated satellite demonstration datasets |
-| `POST` | `/api/samples/load/{key}` | Load demonstration preset rasters into the studio |
-| `POST` | `/api/analyze` | Central vision-language agentic query endpoint |
-| `GET` | `/api/analyses` | Paginated analysis audit history with search and filter |
-| `GET` | `/api/analyses/{id}` | Complete analysis details, bounding boxes, and overlays |
-| `GET` | `/api/analyses/{id}/report` | Download official intelligence PDF report |
-| `GET` | `/api/dashboard` | Dashboard platform analytics & recent queries |
-| `GET` | `/api/health` | Service health status and engine capability profile |
-
----
-
-## 🧩 8. Deep Learning Model Adapter Extension
-
-SatQuery AI includes a pluggable `AnalysisTool` interface. To connect pretrained neural network weights (such as ChangeFormer, CLIP-RS, or SAM-RS):
-
-```python
-from backend.app.analysis.base import AnalysisTool, tool_registry
-
-class ChangeFormerV2Adapter(AnalysisTool):
-    name = "ChangeFormer_V2"
-    description = "Transformer-based bi-temporal change segmentation model"
-    is_baseline = False
-
-    def can_handle(self, task_type: str) -> bool:
-        return task_type == "CHANGE_DETECTION"
-
-    def execute(self, inputs: dict, parameters: dict = None) -> dict:
-        # 1. Run inference through PyTorch model
-        # 2. Extract semantic change mask
-        # 3. Return structured analysis dictionary
-        return { ... }
-
-# Register the model adapter
-tool_registry.register(ChangeFormerV2Adapter())
-```
-
----
-
-## 🛡️ 9. Scientific Integrity & Zero-Hallucination Policy
-
-- **Transparent Labeling:** Every baseline algorithmic computation is explicitly badged as `BASELINE / DEMO MODE`.
-- **Honest Confidence:** Confidence scores are mathematically derived from verified signal-to-noise ratios, SSIM coefficients, and Otsu thresholds — never fabricated.
-
----
-
-## 📜 10. License & Attribution
-
-Developed by the SatQuery AI Team.
+| **R1** | STAC Sentinel-2, Leaflet region highlights, hectares, per-user history | `/explore` → draw AOI → Search → Import & analyze → ask 3 questions on `/analyze` → inspect `ResultMapOverlay` + hectares → reopen from `/history` |
+| **R2** | Land-cover/building/water pipelines, EuroSAT & Water IoU, router >=90%, refusal | Run `eval_metrics.py`; ask `"Write a poem"` in Studio to verify `"UNSUPPORTED"` refusal |
+| **R3** | Two-date change detection, `rasterio` NDVI/NDWI, GeoJSON, PDF | Run change detection with two rasters → click **Export GeoJSON** (`/api/analyses/{id}/geojson`) and **Download PDF** |
+| **R4** | `analyst`/`admin` JWT login (`bcrypt`), `403`, `429`, validation, audit log | Sign in at `/login` → analyst gets `403` on `/audit` & `DELETE /api/analyses`; admin views `/audit`; 6 rapid logins trigger `429` |
+| **R5** | English / Hindi / Telugu (`te`), voice output (`te-IN`/`hi-IN`), alerts, 5-step tour | Switch `EN / हि / తె` in Navbar → click **Speak answer** → open **Replay tour** in menu |
+| **NFR** | `< 15s` latency, `>= 60%` coverage, E2E test, Docker & README | Run `perf_check.py`, `pytest --cov=backend/app`, `docker compose up --build` |
