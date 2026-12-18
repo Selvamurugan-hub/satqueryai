@@ -51,6 +51,45 @@ class AgentController:
             task_override=task_override
         )
 
+        if task_type == "UNSUPPORTED":
+            elapsed_time = round(time.time() - start_time, 3)
+            refusal_msg = (
+                "I can only answer questions about satellite imagery: "
+                "land cover, water, buildings, vegetation and change over time."
+            )
+            return {
+                "task_type": "UNSUPPORTED",
+                "natural_language_answer": refusal_msg,
+                "confidence": 0.0,
+                "confidence_label": "Out of Scope",
+                "confidence_rationale": "The query does not pertain to satellite or remote-sensing imagery analysis.",
+                "is_baseline": True,
+                "key_findings": [
+                    "Query classified as out-of-scope for remote-sensing analysis.",
+                    "Supported domains: land cover, water bodies, buildings, vegetation, SAR fusion, and temporal change.",
+                ],
+                "visual_evidences": [],
+                "bounding_boxes": [],
+                "statistics": {},
+                "provenance": {
+                    "router": "TaskClassifier",
+                    "decision": "UNSUPPORTED",
+                    "tools_invoked": [],
+                },
+                "execution_summary": {
+                    "task": "UNSUPPORTED",
+                    "tools_invoked": [],
+                    "parameters": {
+                        "user_query": query,
+                        "has_secondary": has_secondary,
+                        "input_parameters": parameters or {},
+                    },
+                    "execution_time_seconds": elapsed_time,
+                    "is_demo_mode": True,
+                    "hardware_accelerator": "CPU (Rule Router)",
+                },
+            }
+
         # 2. Input & Modality Validation
         if task_type in ["CHANGE_DETECTION", "OPTICAL_SAR_ANALYSIS", "CROSS_SENSOR"] and not has_secondary:
             # If user requested change detection or optical-SAR without a second image, fallback gracefully

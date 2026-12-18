@@ -1,171 +1,30 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
   ArrowRight,
-  UploadCloud,
-  Loader2,
-  BarChart2,
-  Sliders,
-  Sparkles,
 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  Cell,
-} from "recharts";
-import {
-  DashboardStats,
-  ImageMetadata,
-  AnalysisResponse,
-  LoadSampleResponse,
-} from "@/types";
-import {
-  fetchDashboardMetrics,
-  analyzeQuery,
-  loadSamplePreset,
-} from "@/lib/api";
+import { DashboardStats } from "@/types";
+import { fetchDashboardMetrics } from "@/lib/api";
 import { formatTaskName } from "@/lib/utils";
-import { SamplePresets } from "@/components/analyze/SamplePresets";
-import { ImageDropzone } from "@/components/analyze/ImageDropzone";
-import { QueryInput } from "@/components/analyze/QueryInput";
-import { VisualizerCanvas } from "@/components/analyze/VisualizerCanvas";
-import { AIInsightsPanel } from "@/components/analyze/AIInsightsPanel";
-import { StatisticsPanel } from "@/components/analyze/StatisticsPanel";
-
-const FEATURED_SECTIONS = [
-  {
-    key: "urban_expansion",
-    title: "Urban expansion",
-    subtitle: "Change detection",
-    image: "/img/sections/1.png",
-  },
-  {
-    key: "agriculture_canopy",
-    title: "Agricultural land",
-    subtitle: "Spectral & NDVI",
-    image: "/img/sections/2.png",
-  },
-  {
-    key: "coastal_harbor_sar",
-    title: "Coastal harbor",
-    subtitle: "Optical + SAR",
-    image: "/img/sections/3.png",
-  },
-  {
-    key: "deforestation",
-    title: "Deforestation",
-    subtitle: "Canopy assessment",
-    image: "/img/sections/4.png",
-  },
-  {
-    key: "disaster_flood",
-    title: "Flood inundation",
-    subtitle: "Disaster assessment",
-    image: "/img/sections/5.png",
-  },
-];
+import { QuickAnalysisWorkspace } from "@/components/dashboard-workspace/QuickAnalysisWorkspace";
 
 export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [loadingPresetKey, setLoadingPresetKey] = useState<string | null>(null);
 
-  // Embedded Studio State
-  const [primaryImage, setPrimaryImage] = useState<ImageMetadata | null>(null);
-  const [secondaryImage, setSecondaryImage] = useState<ImageMetadata | null>(null);
-  const [query, setQuery] = useState<string>("");
-  const [taskOverride, setTaskOverride] = useState<string>("");
-  const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
-  const [analysisResult, setAnalysisResult] = useState<AnalysisResponse | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const studioRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
+  const refreshMetrics = () => {
     fetchDashboardMetrics()
       .then((data) => setStats(data))
       .catch((err) => console.error("Could not load dashboard metrics:", err))
       .finally(() => setIsLoading(false));
+  };
+
+  useEffect(() => {
+    refreshMetrics();
   }, []);
-
-  const handleSampleLoaded = (sample: LoadSampleResponse) => {
-    setPrimaryImage(sample.primary_image);
-    setSecondaryImage(sample.secondary_image || null);
-    setQuery(sample.sample_query);
-    setTaskOverride("");
-    setAnalysisResult(null);
-    setErrorMessage(null);
-  };
-
-  const handleFeaturedCardClick = async (key: string) => {
-    if (loadingPresetKey) return;
-    setLoadingPresetKey(key);
-    try {
-      const sample = await loadSamplePreset(key);
-      handleSampleLoaded(sample);
-      studioRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    } catch (err) {
-      console.error("Failed to load featured preset:", err);
-      setErrorMessage("Could not load preset. Ensure the backend server is running.");
-    } finally {
-      setLoadingPresetKey(null);
-    }
-  };
-
-  const handleExecute = async () => {
-    if (!primaryImage) {
-      setErrorMessage("Please upload or select a satellite raster first.");
-      return;
-    }
-    if (!query.trim()) {
-      setErrorMessage("Please enter an analysis query.");
-      return;
-    }
-
-    setErrorMessage(null);
-    setIsAnalyzing(true);
-
-    try {
-      const res = await analyzeQuery({
-        query: query.trim(),
-        primary_image_id: primaryImage.id,
-        secondary_image_id: secondaryImage?.id,
-        task_override: taskOverride || undefined,
-      });
-      setAnalysisResult(res);
-      fetchDashboardMetrics().then(setStats).catch(() => {});
-    } catch (err: any) {
-      setErrorMessage(err.message || "Analysis execution failed.");
-    } finally {
-      setIsAnalyzing(false);
-    }
-  };
-
-  const taskChartData = stats
-    ? [
-        { name: "Change Detection", count: stats.change_detections, color: "#0284c7" },
-        { name: "Optical + SAR", count: stats.optical_sar_fusions, color: "#06b6d4" },
-        { name: "VQA Queries", count: stats.vqa_queries, color: "#10b981" },
-        {
-          name: "Single Rasters",
-          count: Math.max(
-            0,
-            stats.total_analyses -
-              stats.change_detections -
-              stats.optical_sar_fusions -
-              stats.vqa_queries
-          ),
-          color: "#6366f1",
-        },
-      ]
-    : [];
 
   const kpiItems = [
     { label: "Total analyses", value: isLoading ? "—" : String(stats?.total_analyses ?? 0) },
@@ -317,129 +176,8 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        {/* 5. Interactive Studio & Task Distribution */}
-        <section ref={studioRef} id="dashboard-studio" className="space-y-5 pt-2">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-border pb-3">
-            <div>
-              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-primary" />
-                <span>Quick Analysis Workspace</span>
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Upload your own Optical/SAR rasters or run any loaded preset directly from the dashboard.
-              </p>
-            </div>
-            <Link
-              href="/analyze"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
-            >
-              <span>Full-screen Studio</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-
-          <SamplePresets onSampleLoaded={handleSampleLoaded} disabled={isAnalyzing} />
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left Controls */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="rounded-xl border border-border bg-card p-5 space-y-4 shadow-soft">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <ImageDropzone
-                    label="Primary Raster"
-                    sublabel="Optical / Pre-event / T1"
-                    image={primaryImage}
-                    onImageUploaded={setPrimaryImage}
-                    onImageRemoved={() => setPrimaryImage(null)}
-                    disabled={isAnalyzing}
-                  />
-                  <ImageDropzone
-                    label="Secondary Raster"
-                    sublabel="Optional / Post-event / SAR"
-                    image={secondaryImage}
-                    onImageUploaded={setSecondaryImage}
-                    onImageRemoved={() => setSecondaryImage(null)}
-                    disabled={isAnalyzing}
-                  />
-                </div>
-
-                <QueryInput
-                  query={query}
-                  setQuery={setQuery}
-                  taskOverride={taskOverride}
-                  setTaskOverride={setTaskOverride}
-                  onExecute={handleExecute}
-                  isLoading={isAnalyzing}
-                  disabled={!primaryImage}
-                />
-
-                {errorMessage && (
-                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-400">
-                    {errorMessage}
-                  </div>
-                )}
-              </div>
-
-              {/* Task Distribution Chart */}
-              {stats && stats.total_analyses > 0 && (
-                <div className="rounded-xl border border-border bg-card p-5 shadow-soft space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                      <BarChart2 className="h-4 w-4 text-primary" />
-                      Task Breakdown
-                    </span>
-                    <span className="text-[11px] text-muted-foreground tabular-nums">
-                      {stats.total_analyses} total runs
-                    </span>
-                  </div>
-                  <div className="h-40 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={taskChartData} margin={{ top: 4, right: 8, left: -24, bottom: 0 }}>
-                        <XAxis dataKey="name" tick={{ fontSize: 10 }} stroke="#94a3b8" />
-                        <YAxis allowDecimals={false} tick={{ fontSize: 10 }} stroke="#94a3b8" />
-                        <Tooltip
-                          contentStyle={{
-                            fontSize: "12px",
-                            borderRadius: "8px",
-                            border: "1px solid var(--border)",
-                            backgroundColor: "var(--card)",
-                            color: "var(--foreground)",
-                          }}
-                        />
-                        <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                          {taskChartData.map((entry, idx) => (
-                            <Cell key={`cell-${idx}`} fill={entry.color} />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Right Results & Visualizer */}
-            <div className="lg:col-span-7 space-y-4">
-              <VisualizerCanvas
-                primaryImage={primaryImage}
-                secondaryImage={secondaryImage}
-                visualEvidences={analysisResult?.visual_evidences || []}
-                boundingBoxes={analysisResult?.bounding_boxes || []}
-                taskType={analysisResult?.task_type}
-              />
-
-              {analysisResult && (
-                <div className="grid grid-cols-1 gap-4">
-                  <AIInsightsPanel analysis={analysisResult} isLoading={isAnalyzing} />
-                  <StatisticsPanel
-                    statistics={analysisResult.statistics}
-                    taskType={analysisResult.task_type}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
+        {/* 5. Quick Analysis Workspace */}
+        <QuickAnalysisWorkspace onAnalysisComplete={refreshMetrics} />
       </div>
     </div>
   );

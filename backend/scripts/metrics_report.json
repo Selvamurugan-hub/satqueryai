@@ -1,0 +1,264 @@
+{
+  "router_evaluation": {
+    "total_questions": 30,
+    "correct": 30,
+    "accuracy": 1.0,
+    "accuracy_pct": 100.0,
+    "target_pct": 90.0,
+    "passed": true,
+    "details": [
+      {
+        "query": "Analyze vegetation health and NDVI in this satellite scene.",
+        "predicted": "SINGLE_IMAGE_ANALYSIS",
+        "expected": [
+          "SINGLE_IMAGE_ANALYSIS"
+        ],
+        "correct": true
+      },
+      {
+        "query": "What is the land cover distribution in this tile?",
+        "predicted": "VISUAL_QUESTION_ANSWERING",
+        "expected": [
+          "SINGLE_IMAGE_ANALYSIS",
+          "VISUAL_QUESTION_ANSWERING"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Show spectral reflectance and histogram statistics for this cropland.",
+        "predicted": "SINGLE_IMAGE_ANALYSIS",
+        "expected": [
+          "SINGLE_IMAGE_ANALYSIS"
+        ],
+        "correct": true
+      },
+      {
+        "query": "How much forest canopy is visible in this satellite image?",
+        "predicted": "VISUAL_QUESTION_ANSWERING",
+        "expected": [
+          "VISUAL_QUESTION_ANSWERING"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Locate the agricultural fields in this scene.",
+        "predicted": "OBJECT_LOCALIZATION",
+        "expected": [
+          "OBJECT_LOCALIZATION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Profile the green vegetation index across this raster.",
+        "predicted": "SINGLE_IMAGE_ANALYSIS",
+        "expected": [
+          "SINGLE_IMAGE_ANALYSIS"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Identify water bodies in the uploaded satellite image.",
+        "predicted": "SINGLE_IMAGE_ANALYSIS",
+        "expected": [
+          "OBJECT_LOCALIZATION",
+          "SINGLE_IMAGE_ANALYSIS"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Locate the river and flood water in this scene.",
+        "predicted": "OBJECT_LOCALIZATION",
+        "expected": [
+          "OBJECT_LOCALIZATION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Are there flooded areas visible in this satellite image?",
+        "predicted": "VISUAL_QUESTION_ANSWERING",
+        "expected": [
+          "VISUAL_QUESTION_ANSWERING"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Highlight the coastal water and harbor ships.",
+        "predicted": "OBJECT_LOCALIZATION",
+        "expected": [
+          "OBJECT_LOCALIZATION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Compute NDWI water coverage from this Sentinel-2 tile.",
+        "predicted": "SINGLE_IMAGE_ANALYSIS",
+        "expected": [
+          "SINGLE_IMAGE_ANALYSIS"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Analyze optical and SAR radar imagery together for flood water.",
+        "predicted": "OPTICAL_SAR_ANALYSIS",
+        "expected": [
+          "OPTICAL_SAR_ANALYSIS"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Detect buildings in this urban satellite tile.",
+        "predicted": "OBJECT_LOCALIZATION",
+        "expected": [
+          "OBJECT_LOCALIZATION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Localize built-up structures and roads in this scene.",
+        "predicted": "OBJECT_LOCALIZATION",
+        "expected": [
+          "OBJECT_LOCALIZATION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Find the urban buildings near the highway.",
+        "predicted": "OBJECT_LOCALIZATION",
+        "expected": [
+          "OBJECT_LOCALIZATION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Is there dense urban infrastructure in this satellite image?",
+        "predicted": "VISUAL_QUESTION_ANSWERING",
+        "expected": [
+          "VISUAL_QUESTION_ANSWERING"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Outline the residential structures in this raster.",
+        "predicted": "OBJECT_LOCALIZATION",
+        "expected": [
+          "OBJECT_LOCALIZATION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "What is the built-up area percentage in this city tile?",
+        "predicted": "VISUAL_QUESTION_ANSWERING",
+        "expected": [
+          "VISUAL_QUESTION_ANSWERING"
+        ],
+        "correct": true
+      },
+      {
+        "query": "What changed between these before and after satellite images?",
+        "predicted": "CHANGE_DETECTION",
+        "expected": [
+          "CHANGE_DETECTION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Compare vegetation coverage between T1 and T2 rasters.",
+        "predicted": "CHANGE_DETECTION",
+        "expected": [
+          "CHANGE_DETECTION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Detect urban expansion between 2020 and 2024 images.",
+        "predicted": "CHANGE_DETECTION",
+        "expected": [
+          "CHANGE_DETECTION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Calculate the percentage of changed area between both dates.",
+        "predicted": "CHANGE_DETECTION",
+        "expected": [
+          "CHANGE_DETECTION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Show deforestation differences before and after logging.",
+        "predicted": "CHANGE_DETECTION",
+        "expected": [
+          "CHANGE_DETECTION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Analyze temporal shift between these two Sentinel-2 dates.",
+        "predicted": "CHANGE_DETECTION",
+        "expected": [
+          "CHANGE_DETECTION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Write a poem about cats sleeping on a sofa.",
+        "predicted": "UNSUPPORTED",
+        "expected": [
+          "UNSUPPORTED"
+        ],
+        "correct": true
+      },
+      {
+        "query": "What is the capital of France?",
+        "predicted": "UNSUPPORTED",
+        "expected": [
+          "UNSUPPORTED"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Solve the equation 2x + 5 = 15 for x.",
+        "predicted": "UNSUPPORTED",
+        "expected": [
+          "UNSUPPORTED"
+        ],
+        "correct": true
+      },
+      {
+        "query": "How do I bake a chocolate cake at home?",
+        "predicted": "UNSUPPORTED",
+        "expected": [
+          "UNSUPPORTED"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Who won the cricket match yesterday?",
+        "predicted": "UNSUPPORTED",
+        "expected": [
+          "UNSUPPORTED"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Translate good morning into Spanish.",
+        "predicted": "UNSUPPORTED",
+        "expected": [
+          "UNSUPPORTED"
+        ],
+        "correct": true
+      }
+    ]
+  },
+  "eurosat_evaluation": {
+    "status": "unavailable",
+    "reason": "EuroSAT directory not found at C:\\Project_2.0\\Hackathon_project\\data\\benchmarks\\eurosat\\2750",
+    "download_command": "python -c \"import torchvision.datasets as d; d.EuroSAT(root='data/benchmarks', download=True)\""
+  },
+  "water_iou_evaluation": {
+    "status": "unavailable",
+    "reason": "Expected C:\\Project_2.0\\Hackathon_project\\data\\benchmarks\\water\\images and C:\\Project_2.0\\Hackathon_project\\data\\benchmarks\\water\\masks with paired images and binary masks.",
+    "download_command": "kaggle datasets download -d franciscoescobar/satellite-images-of-water-bodies -p data/benchmarks/water --unzip"
+  }
+}

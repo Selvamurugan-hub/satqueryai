@@ -1,0 +1,33 @@
+"use client";
+
+import React from "react";
+import { WorkspaceMetrics } from "./types";
+
+interface MetricsRowProps {
+  metrics: WorkspaceMetrics;
+}
+
+export function MetricsRow({ metrics }: MetricsRowProps) {
+  const items = [
+    { label: "Changed area", value: metrics.changedArea },
+    { label: "Loss", value: metrics.lossHectares },
+    { label: "Confidence", value: metrics.confidence },
+    { label: "Latency", value: metrics.latency },
+  ];
+
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      {items.map((item) => (
+        <div
+          key={item.label}
+          className="rounded-lg border border-border bg-background px-3 py-2.5"
+        >
+          <p className="text-[11px] font-normal text-muted-foreground">{item.label}</p>
+          <p className="mt-0.5 text-[17px] font-medium text-foreground tabular-nums leading-tight">
+            {item.value}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}

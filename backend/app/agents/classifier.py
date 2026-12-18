@@ -7,6 +7,28 @@ class TaskClassifier:
     Routes queries to specialized remote sensing tools.
     """
 
+    _DOMAIN_KEYWORDS = (
+        "satellit", "imag", "raster", "sar", "radar", "optical", "sentinel",
+        "ndvi", "ndwi", "ndbi", "vari", "backscatter", "microwave", "land",
+        "cover", "water", "river", "lake", "flood", "inundat", "ocean", "sea",
+        "coast", "harbor", "port", "building", "structure", "urban", "city",
+        "road", "highway", "ship", "vessel", "boat", "vegetation", "forest",
+        "tree", "crop", "field", "agricult", "deforest", "canopy", "change",
+        "differ", "compare", "temporal", "before and after", "evolution",
+        "shift", "cloud", "band", "spectral", "reflectance", "histogram",
+        "edge", "brightness", "contrast", "heatmap", "mask", "overlay",
+        "region", "area", "hectare", "km2", "aoi", "scene", "tile", "pixel",
+        "terrain", "soil", "green", "built", "analyze", "profile", "overview",
+        "describe", "what do you see", "in this",
+    )
+
+    @staticmethod
+    def is_in_scope(query: str) -> bool:
+        q = (query or "").strip().lower()
+        if not q:
+            return False
+        return any(kw in q for kw in TaskClassifier._DOMAIN_KEYWORDS)
+
     @staticmethod
     def classify(query: str, has_primary: bool, has_secondary: bool, secondary_modality: Optional[str] = None, task_override: Optional[str] = None) -> str:
         if task_override and task_override in [
@@ -21,6 +43,10 @@ class TaskClassifier:
             return task_override
 
         q = (query or "").strip().lower()
+
+        # Reject out-of-scope / non-satellite queries explicitly
+        if q and not TaskClassifier.is_in_scope(q):
+            return "UNSUPPORTED"
 
         # Check for Optical + SAR multimodal analysis
         if has_secondary and (secondary_modality == "SAR" or any(w in q for w in ["sar", "radar", "backscatter", "microwave", "optical and sar", "optical + sar"])):
