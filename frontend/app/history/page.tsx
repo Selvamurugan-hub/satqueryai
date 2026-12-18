@@ -18,6 +18,7 @@ import {
 import { HistoryItem } from "@/types";
 import { fetchAnalyses, deleteAnalysis, getReportDownloadUrl } from "@/lib/api";
 import { formatTaskName } from "@/lib/utils";
+import { useLanguage } from "@/lib/i18n";
 
 const TASK_OPTIONS = [
   { value: "", label: "All Analysis Tasks" },
@@ -30,6 +31,7 @@ const TASK_OPTIONS = [
 ];
 
 function HistoryContent() {
+  const { t } = useLanguage();
   const searchParams = useSearchParams();
   const urlSearch = searchParams.get("search") || "";
 
@@ -91,10 +93,10 @@ function HistoryContent() {
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <History className="h-6 w-6 text-primary" />
-            Analysis Audit History
+            {t("history.title")}
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
-            Complete audit trail of all remote sensing queries, agent task routing decisions, and generated reports.
+            {t("history.subtitle")}
           </p>
         </div>
 
@@ -102,7 +104,7 @@ function HistoryContent() {
           href="/analyze"
           className="inline-flex items-center space-x-2 rounded-xl bg-[#071426] dark:bg-cyan-500 dark:text-[#071426] px-4 py-2 text-xs font-bold text-white shadow-md shadow-teal-600/20 hover:bg-[#0d213d] dark:hover:bg-cyan-400 self-start sm:self-auto"
         >
-          <span>New Analysis</span>
+          <span>{t("history.new")}</span>
         </Link>
       </div>
 

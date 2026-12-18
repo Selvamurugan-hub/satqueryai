@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowUp, Loader2, Mic, MicOff, Paperclip } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
 
 interface ComposerProps {
   query: string;
@@ -22,6 +23,7 @@ export function Composer({
   suggestions,
   onSuggestionSelect,
 }: ComposerProps) {
+  const { t } = useLanguage();
   const [speechSupported, setSpeechSupported] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
@@ -91,9 +93,9 @@ export function Composer({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Ask about your satellite data"
+          placeholder={t("dash.ask_placeholder")}
           disabled={isLoading}
-          aria-label="Ask about your satellite data"
+          aria-label={t("dash.ask_placeholder")}
           className="w-full resize-none bg-transparent text-[13px] font-normal text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-50"
         />
 
@@ -105,7 +107,7 @@ export function Composer({
             className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-[12px] font-normal text-foreground hover:border-primary/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors motion-reduce:transition-none disabled:opacity-50"
           >
             <Paperclip className="h-3.5 w-3.5 text-muted-foreground" />
-            <span>Add raster</span>
+            <span>{t("dash.add_raster")}</span>
           </button>
 
           <div className="flex items-center gap-1.5">

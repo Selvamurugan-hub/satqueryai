@@ -5,6 +5,8 @@ import Link from "next/link";
 import { ArrowUpRight, Sparkles } from "lucide-react";
 import { AnalysisResponse, ImageMetadata } from "@/types";
 import { analyzeQuery, loadSamplePreset, uploadImage } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
+import { playAlertTone, speakText } from "@/lib/alerts";
 import { RasterTray, validateRasterFile } from "./RasterTray";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
@@ -29,6 +31,7 @@ interface QuickAnalysisWorkspaceProps {
 }
 
 export function QuickAnalysisWorkspace({ onAnalysisComplete }: QuickAnalysisWorkspaceProps) {
+  const { t, language } = useLanguage();
   const [primaryRaster, setPrimaryRaster] = useState<ImageMetadata | null>(null);
   const [secondaryRaster, setSecondaryRaster] = useState<ImageMetadata | null>(null);
   const [primaryModality, setPrimaryModality] = useState<"OPTICAL" | "SAR" | "MULTISPECTRAL">("OPTICAL");
@@ -145,8 +148,13 @@ export function QuickAnalysisWorkspace({ onAnalysisComplete }: QuickAnalysisWork
         analysis: res,
       };
       setMessages((prev) => [...prev, assistantMsg]);
+      playAlertTone(res.task_type === "UNSUPPORTED" ? "critical" : "success");
+      if (typeof window !== "undefined" && localStorage.getItem("satquery-voice-auto") === "true") {
+        speakText(res.natural_language_answer, language);
+      }
       onAnalysisComplete();
     } catch {
+      playAlertTone("critical");
       const errorMsg: WorkspaceMessage = {
         id: `err-${Date.now()}`,
         role: "assistant",
@@ -200,10 +208,10 @@ export function QuickAnalysisWorkspace({ onAnalysisComplete }: QuickAnalysisWork
         <div>
           <h2 className="text-lg sm:text-xl font-medium tracking-tight text-foreground flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-primary" />
-            <span>Quick Analysis Workspace</span>
+            <span>{t("dash.workspace_title")}</span>
           </h2>
           <p className="text-[13px] font-normal text-muted-foreground mt-0.5">
-            Add Optical or SAR rasters, then ask a question in plain English.
+            {t("dash.workspace_subtitle")}
           </p>
         </div>
 
@@ -211,7 +219,7 @@ export function QuickAnalysisWorkspace({ onAnalysisComplete }: QuickAnalysisWork
           href={primaryRaster ? `/analyze?id=${primaryRaster.id}` : "/analyze"}
           className="inline-flex items-center gap-1.5 text-[13px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
         >
-          <span>Full-screen Studio</span>
+          <span>{t("dash.fullscreen_studio")}</span>
           <ArrowUpRight className="h-4 w-4" />
         </Link>
       </div>

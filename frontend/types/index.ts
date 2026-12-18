@@ -51,7 +51,7 @@ export interface StacJobStatusResponse {
 
 export interface AppSettings {
   display_name: string;
-  language: 'en' | 'hi' | 'ta';
+  language: 'en' | 'hi' | 'te';
   theme: 'light' | 'dark' | 'auto';
   default_cloud_max: number;
   default_aoi_km: number;

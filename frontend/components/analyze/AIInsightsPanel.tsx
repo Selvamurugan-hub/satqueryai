@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { 
   Bot, 
   Sparkles, 
@@ -17,11 +17,14 @@ import {
   ArrowUpRight,
   Info,
   Sliders,
-  AlertCircle
+  AlertCircle,
+  Volume2
 } from "lucide-react";
 import { AnalysisResponse } from "@/types";
 import { formatTaskName } from "@/lib/utils";
 import { getReportDownloadUrl } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
+import { playAlertTone, speakText } from "@/lib/alerts";
 
 interface AIInsightsPanelProps {
   analysis: AnalysisResponse | null;
@@ -29,8 +32,25 @@ interface AIInsightsPanelProps {
 }
 
 export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanelProps) {
+  const { t, language } = useLanguage();
   const [activeTab, setActiveTab] = useState<"summary" | "findings" | "metrics" | "alerts">("summary");
   const [copied, setCopied] = useState(false);
+  const [voiceFallback, setVoiceFallback] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!analysis) return;
+    playAlertTone(analysis.task_type === "UNSUPPORTED" ? "critical" : "success");
+    if (typeof window !== "undefined" && localStorage.getItem("satquery-voice-auto") === "true") {
+      const res = speakText(analysis.natural_language_answer, language);
+      if (res.fallbackMessage) setVoiceFallback(res.fallbackMessage);
+    }
+  }, [analysis?.id]);
+
+  const handleSpeak = () => {
+    if (!analysis) return;
+    const res = speakText(analysis.natural_language_answer, language);
+    setVoiceFallback(res.fallbackMessage || null);
+  };
 
   const handleCopy = () => {
     if (!analysis) return;
@@ -336,8 +356,45 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
 
       </div>
 
-      {/* Panel Footer: Download PDF Report & Export GeoJSON */}
+      {/* Panel Footer: Speak, PDF Report & Export GeoJSON */}
       <div className="p-4 border-t border-border bg-secondary/30 space-y-2">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleSpeak}
+            aria-label={t("studio.speak_answer")}
+            className="flex flex-1 items-center justify-center space-x-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-primary/60 hover:text-primary transition-all"
+          >
+            <Volume2 className="h-3.5 w-3.5" />
+            <span>{t("studio.speak_answer")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              const token = typeof window !== "undefined" ? localStorage.getItem("satquery-token") : null;
+              const res = await fetch(`/api/analyses/${analysis.id}/geojson`, {
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+              });
+              if (!res.ok) return;
+              const blob = await res.blob();
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `SatQuery_${analysis.id.slice(0, 8)}.geojson`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="flex flex-1 items-center justify-center space-x-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-primary/60 hover:text-primary transition-all"
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>{t("studio.export_geojson")}</span>
+          </button>
+        </div>
+
+        {voiceFallback && (
+          <p className="text-[11px] text-amber-600 dark:text-amber-400">{voiceFallback}</p>
+        )}
+
         <button
           type="button"
           onClick={async () => {
@@ -357,29 +414,7 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
           className="flex items-center justify-center space-x-2 w-full rounded-xl bg-gradient-to-r from-[#071426] to-[#0d213d] px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-teal-600/20 hover:from-[#0d213d] hover:to-[#143056] transition-all hover:scale-[1.01]"
         >
           <FileDown className="h-4 w-4" />
-          <span>Generate & Download Intelligence PDF</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={async () => {
-            const token = typeof window !== "undefined" ? localStorage.getItem("satquery-token") : null;
-            const res = await fetch(`/api/analyses/${analysis.id}/geojson`, {
-              headers: token ? { Authorization: `Bearer ${token}` } : {},
-            });
-            if (!res.ok) return;
-            const blob = await res.blob();
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `SatQuery_${analysis.id.slice(0, 8)}.geojson`;
-            a.click();
-            URL.revokeObjectURL(url);
-          }}
-          className="flex items-center justify-center space-x-2 w-full rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:border-primary/60 hover:text-primary transition-all"
-        >
-          <Layers className="h-3.5 w-3.5" />
-          <span>Export GeoJSON</span>
+          <span>{t("studio.export_pdf")}</span>
         </button>
       </div>
 

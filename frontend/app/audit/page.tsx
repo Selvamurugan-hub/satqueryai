@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Shield, RefreshCw, AlertTriangle } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
 
 interface AuditEntry {
   id: string;
@@ -15,6 +16,7 @@ interface AuditEntry {
 }
 
 export default function AuditLogPage() {
+  const { t } = useLanguage();
   const [logs, setLogs] = useState<AuditEntry[]>([]);
   const [actionFilter, setActionFilter] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -59,10 +61,10 @@ export default function AuditLogPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Shield className="h-5 w-5 text-primary" />
-            <span>Security Audit Log</span>
+            <span>{t("audit.title")}</span>
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
-            Admin-only chronological trail of authentication, analysis, export, and deletion events.
+            {t("audit.subtitle")}
           </p>
         </div>
 

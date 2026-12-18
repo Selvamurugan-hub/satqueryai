@@ -119,7 +119,7 @@ export default function SettingsPage() {
         if (s.theme === "light" || s.theme === "dark" || s.theme === "auto") {
           setTheme(s.theme);
         }
-        if (s.language === "en" || s.language === "hi" || s.language === "ta") {
+        if (s.language === "en" || s.language === "hi" || s.language === "te") {
           setLanguage(s.language);
         }
       })
@@ -422,7 +422,7 @@ export default function SettingsPage() {
               {[
                 { code: "en" as Language, label: "English" },
                 { code: "hi" as Language, label: "हिन्दी" },
-                { code: "ta" as Language, label: "தமிழ்" },
+                { code: "te" as Language, label: "తెలుగు" },
               ].map((lang) => (
                 <button
                   key={lang.code}
@@ -442,6 +442,27 @@ export default function SettingsPage() {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl pt-2 border-t border-border">
+            <label className="flex items-center justify-between rounded-xl border border-border bg-secondary/20 px-3 py-2.5 text-xs font-semibold text-foreground cursor-pointer">
+              <span>{t("settings.sound")}</span>
+              <input
+                type="checkbox"
+                defaultChecked={typeof window !== "undefined" ? localStorage.getItem("satquery-sound") !== "false" : true}
+                onChange={(e) => localStorage.setItem("satquery-sound", e.target.checked ? "true" : "false")}
+                className="h-4 w-4 accent-cyan-600"
+              />
+            </label>
+            <label className="flex items-center justify-between rounded-xl border border-border bg-secondary/20 px-3 py-2.5 text-xs font-semibold text-foreground cursor-pointer">
+              <span>{t("settings.voice")}</span>
+              <input
+                type="checkbox"
+                defaultChecked={typeof window !== "undefined" ? localStorage.getItem("satquery-voice-auto") === "true" : false}
+                onChange={(e) => localStorage.setItem("satquery-voice-auto", e.target.checked ? "true" : "false")}
+                className="h-4 w-4 accent-cyan-600"
+              />
+            </label>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl pt-2 border-t border-border">

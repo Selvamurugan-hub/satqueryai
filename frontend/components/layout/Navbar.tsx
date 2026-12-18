@@ -26,7 +26,8 @@ import {
   Shield,
 } from "lucide-react";
 import { useTheme } from "@/lib/theme";
-import { useLanguage } from "@/lib/i18n";
+import { useLanguage, type Language } from "@/lib/i18n";
+import { OnboardingModal } from "@/components/layout/OnboardingModal";
 
 const NAV_ITEMS = [
   { key: "nav.dashboard", href: "/", icon: LayoutDashboard },
@@ -42,7 +43,7 @@ const NAV_ITEMS = [
 
 export function Navbar() {
   const { resolvedTheme, toggleTheme } = useTheme();
-  const { t } = useLanguage();
+  const { t, language, setLanguage } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -50,6 +51,7 @@ export function Navbar() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [replayTour, setReplayTour] = useState(false);
   const [userRole, setUserRole] = useState<string>("analyst");
   const [notifications, setNotifications] = useState([
     { id: 1, title: "Engine Ready", desc: "Autonomous Task Router calibrated & active.", time: "Just now", read: false },
@@ -227,6 +229,31 @@ export function Navbar() {
                 )}
               </div>
 
+              {/* Language Switcher (EN / HI / TE) */}
+              <div className="hidden sm:flex items-center rounded-lg border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 p-0.5 text-[11px] font-semibold" role="group" aria-label={t("settings.language")}>
+                {(
+                  [
+                    { code: "en" as Language, label: "EN" },
+                    { code: "hi" as Language, label: "हि" },
+                    { code: "te" as Language, label: "తె" },
+                  ]
+                ).map((item) => (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => setLanguage(item.code)}
+                    aria-pressed={language === item.code}
+                    className={`rounded-md px-2 py-1 transition-colors ${
+                      language === item.code
+                        ? "bg-[#071426] text-white dark:bg-cyan-400 dark:text-[#071426]"
+                        : "text-slate-600 dark:text-slate-300 hover:text-foreground"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
               {/* Theme Toggle */}
               <button
                 type="button"
@@ -387,19 +414,32 @@ export function Navbar() {
               )}
             </nav>
 
-            <div className="border-t border-slate-200 dark:border-white/10 p-3">
+            <div className="border-t border-slate-200 dark:border-white/10 p-3 space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  setReplayTour(true);
+                }}
+                className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5 transition-colors"
+              >
+                <Sparkles className="h-4 w-4 text-primary" />
+                <span>{t("nav.replay_onboarding")}</span>
+              </button>
               <button
                 type="button"
                 onClick={handleSignOut}
                 className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10 transition-colors"
               >
                 <LogOut className="h-4 w-4" />
-                <span>Sign out</span>
+                <span>{t("nav.signout")}</span>
               </button>
             </div>
           </aside>
         </div>
       )}
+
+      <OnboardingModal forceOpen={replayTour} onClose={() => setReplayTour(false)} />
     </>
   );
 }

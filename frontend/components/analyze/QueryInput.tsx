@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Send, Bot, Sparkles, SlidersHorizontal, Loader2 } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
 
 const SUGGESTED_QUERIES = [
   "Analyze the land use changes in this area.",
@@ -31,6 +32,7 @@ export function QueryInput({
   isLoading,
   disabled,
 }: QueryInputProps) {
+  const { t } = useLanguage();
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -90,11 +92,11 @@ export function QueryInput({
           {isLoading ? (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>Analyzing...</span>
+              <span>{t("studio.analyzing")}</span>
             </>
           ) : (
             <>
-              <span>Execute Query</span>
+              <span>{t("studio.execute")}</span>
               <Send className="h-3 w-3" />
             </>
           )}

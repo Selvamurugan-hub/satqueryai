@@ -74,7 +74,7 @@ class AppSettingsPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: Optional[str] = Field(default=None, min_length=1, max_length=80)
-    language: Optional[Literal["en", "hi", "ta"]] = None
+    language: Optional[Literal["en", "hi", "te"]] = None
     theme: Optional[Literal["light", "dark", "auto"]] = None
     default_cloud_max: Optional[float] = Field(default=None, ge=0.0, le=100.0)
     default_aoi_km: Optional[float] = Field(default=None, ge=1.0, le=15.0)
