@@ -1,4 +1,5 @@
 import io
+import json
 import logging
 import os
 import uuid
@@ -6,7 +7,7 @@ import datetime
 from pathlib import Path
 from typing import List, Optional
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 import cv2
 import rasterio
@@ -28,6 +29,7 @@ from backend.app.schemas.analysis import (
 from backend.app.api.helpers import asset_to_metadata
 from backend.app.agents.controller import agent_controller
 from backend.app.services.pdf_report import generate_pdf_report
+from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
 from backend.app.utils.sample_generator import generate_sample_datasets
 
 router = APIRouter()
@@ -562,6 +564,83 @@ def download_analysis_report(
         path=pdf_file_path,
         media_type="application/pdf",
         filename=f"SatQuery_Analysis_Report_{analysis_id[:8]}.pdf"
+    )
+
+
+@router.get("/analyses/{analysis_id}/geojson")
+def export_analysis_geojson(
+    request: Request,
+    analysis_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("analyst", "admin")),
+):
+    """Export detected change/localization regions as a GeoJSON FeatureCollection (EPSG:4326)."""
+    record = db.query(AnalysisRecord).filter(AnalysisRecord.id == analysis_id).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Analysis record not found.")
+    if current_user.role != "admin" and record.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Access denied to this analysis record.")
+
+    primary_asset = db.query(ImageAsset).filter(ImageAsset.id == record.primary_image_id).first()
+    if not primary_asset or not primary_asset.bounds or len(primary_asset.bounds) != 4:
+        raise HTTPException(
+            status_code=422,
+            detail="This analysis has no geographic bounds (import a georeferenced Sentinel-2/STAC raster to export GeoJSON).",
+        )
+
+    west, south, east, north = [float(c) for c in primary_asset.bounds]
+    img_w = float(primary_asset.width or 1)
+    img_h = float(primary_asset.height or 1)
+    px_area_m2 = get_pixel_area_m2(primary_asset.raster_path, primary_asset.gsd_m)
+
+    features = []
+    for box_item in (record.bounding_boxes or []):
+        coords = box_item.get("box") or []
+        if len(coords) != 4:
+            continue
+        xmin, ymin, xmax, ymax = coords
+        lon_min = round(west + (xmin / img_w) * (east - west), 6)
+        lon_max = round(west + (xmax / img_w) * (east - west), 6)
+        lat_max = round(north - (ymin / img_h) * (north - south), 6)
+        lat_min = round(north - (ymax / img_h) * (north - south), 6)
+        area_px = box_item.get("area_pixels") or max(0, (xmax - xmin) * (ymax - ymin))
+        area_ha = pixels_to_hectares(int(area_px), px_area_m2)
+
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [
+                        [
+                            [lon_min, lat_min],
+                            [lon_max, lat_min],
+                            [lon_max, lat_max],
+                            [lon_min, lat_max],
+                            [lon_min, lat_min],
+                        ]
+                    ],
+                },
+                "properties": {
+                    "label": box_item.get("label", "Region"),
+                    "class": box_item.get("label", "Region"),
+                    "confidence": box_item.get("confidence"),
+                    "area_ha": area_ha,
+                    "analysis_id": record.id,
+                },
+            }
+        )
+
+    fc = {
+        "type": "FeatureCollection",
+        "crs": {"type": "name", "properties": {"name": "EPSG:4326"}},
+        "features": features,
+    }
+    write_audit_log(db, request, "geojson_export", f"analyses/{analysis_id}/geojson", f"features={len(features)}", user=current_user)
+    return Response(
+        content=json.dumps(fc, indent=2),
+        media_type="application/geo+json",
+        headers={"Content-Disposition": f'attachment; filename="SatQuery_{analysis_id[:8]}.geojson"'},
     )
 
 @router.get("/dashboard", response_model=DashboardStats)
