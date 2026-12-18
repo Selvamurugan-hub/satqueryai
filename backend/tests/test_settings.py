@@ -24,7 +24,7 @@ def test_settings_get_put_and_validation():
         "/api/settings",
         json={
             "display_name": "ISRO Reviewer",
-            "language": "ta",
+            "language": "te",
             "theme": "auto",
             "default_cloud_max": 20.0,
             "default_aoi_km": 10.0,
@@ -33,7 +33,7 @@ def test_settings_get_put_and_validation():
     )
     assert resp_put.status_code == 200
     body = resp_put.json()
-    assert body["language"] == "ta"
+    assert body["language"] == "te"
     assert body["theme"] == "auto"
     assert body["default_aoi_km"] == 10.0
 
