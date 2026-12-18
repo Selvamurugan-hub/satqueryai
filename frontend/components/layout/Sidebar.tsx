@@ -24,7 +24,8 @@ import {
   Info,
   Globe,
   Radar,
-  History as HistoryIcon
+  History as HistoryIcon,
+  Shield
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchSamplePresets } from "@/lib/api";
@@ -63,6 +64,17 @@ export function Sidebar({ isOpen, onClose, onSelectPreset }: SidebarProps) {
   const router = useRouter();
   const { t } = useLanguage();
   const [presets, setPresets] = useState<SamplePreset[]>([]);
+  const [userRole, setUserRole] = useState<string>("analyst");
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("satquery-user");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.role) setUserRole(parsed.role);
+      }
+    } catch {}
+  }, [pathname]);
 
   useEffect(() => {
     fetchSamplePresets()
@@ -152,6 +164,28 @@ export function Sidebar({ isOpen, onClose, onSelectPreset }: SidebarProps) {
                 </Link>
               );
             })}
+            {userRole === "admin" && (
+              <Link
+                href="/audit"
+                onClick={() => {
+                  if (window.innerWidth < 1024) onClose();
+                }}
+                className={cn(
+                  "flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-medium transition-all group",
+                  pathname.startsWith("/audit")
+                    ? "bg-teal-500/10 text-teal-700 dark:text-teal-300 font-bold border border-teal-500/30 shadow-sm"
+                    : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                )}
+              >
+                <div className="flex items-center space-x-3">
+                  <Shield className={cn("h-4 w-4 transition-colors", pathname.startsWith("/audit") ? "text-teal-600 dark:text-teal-400" : "text-muted-foreground group-hover:text-foreground")} />
+                  <span>Audit Log</span>
+                </div>
+                {pathname.startsWith("/audit") && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
+                )}
+              </Link>
+            )}
           </div>
 
           {/* Quick Start Interactive Presets */}
