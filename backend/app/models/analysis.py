@@ -48,6 +48,7 @@ class AnalysisRecord(Base):
     
     # Metadata & outputs
     visual_evidence = Column(JSON, default=dict)
+    bounding_boxes = Column(JSON, nullable=True)
     execution_summary = Column(JSON, default=dict)
     statistics = Column(JSON, default=dict)
     provenance = Column(JSON, default=dict)

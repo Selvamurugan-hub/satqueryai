@@ -8,6 +8,7 @@ import cv2
 
 from backend.app.core.config import settings
 from backend.app.analysis.base import AnalysisTool, tool_registry
+from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
 
 class ObjectLocalizationAnalyzer(AnalysisTool):
     name = "ObjectLocalizationAnalyzer"
@@ -144,6 +145,9 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         detected_count = len(bounding_boxes)
         total_target_pixels = int(np.sum(mask > 0))
         target_coverage_pct = round(float((total_target_pixels / total_pixels) * 100), 2)
+        pixel_area_m2 = get_pixel_area_m2(inputs.get("raster_path"), inputs.get("gsd_m"))
+        target_area_ha = pixels_to_hectares(total_target_pixels, pixel_area_m2)
+        total_area_ha = pixels_to_hectares(total_pixels, pixel_area_m2)
 
         # 4. Generate Visual Evidences
         visual_evidences = []
@@ -181,14 +185,14 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         findings = [
             f"Grounding query target: '{target_class.replace('_', ' ')}'.",
             f"Successfully localized {detected_count} instance(s) matching spatial/spectral morphology.",
-            f"Aggregate spatial coverage: {target_coverage_pct}% of total raster area.",
+            f"Aggregate spatial coverage: {target_coverage_pct}% ({target_area_ha} ha of {total_area_ha} ha).",
             "Bounding coordinates and polygon masks computed."
         ]
 
         nl_answer = (
             f"Object localization completed for '{target_class.replace('_', ' ')}'. "
             f"The system detected and localized {detected_count} candidate region(s) encompassing "
-            f"{target_coverage_pct}% of the scene area. "
+            f"{target_area_ha} hectares ({target_coverage_pct}% of the {total_area_ha} ha scene). "
             f"Spatial bounding boxes and segmentation contours have been projected onto the visual evidence canvas."
         )
 
@@ -196,6 +200,9 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
             "target_class": target_class,
             "detected_instances_count": detected_count,
             "total_coverage_pct": target_coverage_pct,
+            "target_area_hectares": target_area_ha,
+            "total_area_hectares": total_area_ha,
+            "pixel_area_m2": round(pixel_area_m2, 2),
             "top_box_coordinates": bounding_boxes[:5]
         }
 

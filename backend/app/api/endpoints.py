@@ -270,6 +270,7 @@ def analyze_satellite_query(
             primary_band_names=primary_asset.band_names,
             secondary_raster_path=secondary_asset.raster_path if secondary_asset else None,
             secondary_band_names=secondary_asset.band_names if secondary_asset else None,
+            primary_gsd_m=primary_asset.gsd_m,
         )
 
         analysis_id = str(uuid.uuid4())
@@ -287,6 +288,7 @@ def analyze_satellite_query(
             confidence_rationale=raw_result.get("confidence_rationale"),
             is_baseline=1 if raw_result.get("is_baseline", True) else 0,
             visual_evidence=raw_result.get("visual_evidences", []),
+            bounding_boxes=raw_result.get("bounding_boxes", []),
             execution_summary=raw_result.get("execution_summary", {}),
             statistics=raw_result.get("statistics", {}),
             provenance=raw_result.get("provenance", {}),
@@ -383,6 +385,10 @@ def get_analysis_detail(analysis_id: str, db: Session = Depends(get_db)):
         "hardware_accelerator": "CPU"
     }
 
+    bboxes = [
+        BoundingBox(**b) for b in (record.bounding_boxes or [])
+    ] if record.bounding_boxes else None
+
     return AnalysisResponse(
         id=record.id,
         task_type=record.task_type,
@@ -394,30 +400,12 @@ def get_analysis_detail(analysis_id: str, db: Session = Depends(get_db)):
         is_baseline=bool(record.is_baseline),
         key_findings=record.findings or [],
         visual_evidences=visual_items,
-        bounding_boxes=None,
+        bounding_boxes=bboxes,
         statistics=record.statistics or {},
         provenance=record.provenance or {},
         execution_summary=ExecutionSummary(**exec_s),
-        primary_image=ImageMetadata(
-            id=primary_asset.id,
-            filename=primary_asset.original_filename,
-            width=primary_asset.width or 0,
-            height=primary_asset.height or 0,
-            channels=primary_asset.channels or 3,
-            file_size_bytes=primary_asset.file_size_bytes,
-            modality=primary_asset.modality,
-            url=f"/static/uploads/{Path(primary_asset.file_path).name}"
-        ) if primary_asset else ImageMetadata(id="", filename="", width=0, height=0, channels=0, file_size_bytes=0, modality="OPTICAL", url=""),
-        secondary_image=ImageMetadata(
-            id=secondary_asset.id,
-            filename=secondary_asset.original_filename,
-            width=secondary_asset.width or 0,
-            height=secondary_asset.height or 0,
-            channels=secondary_asset.channels or 3,
-            file_size_bytes=secondary_asset.file_size_bytes,
-            modality=secondary_asset.modality,
-            url=f"/static/uploads/{Path(secondary_asset.file_path).name}"
-        ) if secondary_asset else None,
+        primary_image=asset_to_metadata(primary_asset) if primary_asset else ImageMetadata(id="", filename="", width=0, height=0, channels=0, file_size_bytes=0, modality="OPTICAL", url=""),
+        secondary_image=asset_to_metadata(secondary_asset) if secondary_asset else None,
         report_url=f"/api/analyses/{record.id}/report",
         created_at=record.created_at
     )

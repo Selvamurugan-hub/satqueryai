@@ -12,6 +12,7 @@ from rasterio.warp import transform as warp_transform
 
 from backend.app.analysis.base import AnalysisTool, tool_registry
 from backend.app.core.config import settings
+from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
 
 _GEOD = pyproj.Geod(ellps="WGS84")
 SCL_CLOUD_SHADOW_CLASSES = {3, 8, 9, 10}
@@ -79,7 +80,7 @@ class SingleImageAnalyzer(AnalysisTool):
 
         valid_count = int(np.sum(valid))
         total_pixels = r_h * r_w
-        total_area_ha = round((total_pixels * pixel_area_m2) / 10_000.0, 2)
+        total_area_ha = pixels_to_hectares(total_pixels, pixel_area_m2)
         total_area_km2 = round((total_pixels * pixel_area_m2) / 1_000_000.0, 4)
 
         ndvi = np.zeros_like(nir, dtype=np.float32)
@@ -88,7 +89,7 @@ class SingleImageAnalyzer(AnalysisTool):
         veg_mask = valid & (ndvi > 0.2)
         veg_pixels = int(np.sum(veg_mask))
         veg_pct = round((veg_pixels / max(valid_count, 1)) * 100.0, 2)
-        veg_area_ha = round((veg_pixels * pixel_area_m2) / 10_000.0, 2)
+        veg_area_ha = pixels_to_hectares(veg_pixels, pixel_area_m2)
         veg_area_km2 = round((veg_pixels * pixel_area_m2) / 1_000_000.0, 4)
         mean_ndvi = round(float(np.mean(ndvi[valid])) if valid_count > 0 else 0.0, 4)
 

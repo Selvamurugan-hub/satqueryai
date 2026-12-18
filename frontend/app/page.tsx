@@ -160,7 +160,7 @@ export default function DashboardPage() {
                         </td>
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           <Link
-                            href={`/history?id=${item.id}`}
+                            href={`/analyze?id=${item.id}`}
                             className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                           >
                             <span>Open</span>

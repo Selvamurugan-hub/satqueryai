@@ -8,6 +8,7 @@ import cv2
 
 from backend.app.core.config import settings
 from backend.app.analysis.base import AnalysisTool, tool_registry
+from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
 
 class VQAAnalyzer(AnalysisTool):
     name = "VQAAnalyzer"
@@ -59,6 +60,12 @@ class VQAAnalyzer(AnalysisTool):
         soil_mask = (r > g) & (g > b) & (gray > 100)
         soil_pct = round(float((np.sum(soil_mask) / total_pixels) * 100), 2)
 
+        pixel_area_m2 = get_pixel_area_m2(inputs.get("raster_path"), inputs.get("gsd_m"))
+        veg_ha = pixels_to_hectares(int(np.sum(veg_mask)), pixel_area_m2)
+        water_ha = pixels_to_hectares(int(np.sum(water_mask)), pixel_area_m2)
+        urban_ha = pixels_to_hectares(int(np.sum(bright_built_mask)), pixel_area_m2)
+        total_ha = pixels_to_hectares(total_pixels, pixel_area_m2)
+
         # 2. Query Reasoning & Answering Logic
         q_lower = user_query.lower()
         
@@ -70,49 +77,49 @@ class VQAAnalyzer(AnalysisTool):
 
         if any(w_word in q_lower for w_word in ["water", "river", "lake", "ocean", "sea", "flood", "pond"]):
             if water_pct > 2.0:
-                answer = f"Yes, distinct water bodies are visible in this scene, covering approximately {water_pct}% of the analyzed area."
-                findings.append(f"Identified open water spectral signature across {water_pct}% of surface pixels.")
+                answer = f"Yes, distinct water bodies are visible in this scene, covering approximately {water_ha} hectares ({water_pct}% of the {total_ha} ha analyzed area)."
+                findings.append(f"Identified open water signature across {water_ha} ha ({water_pct}% of surface pixels).")
                 confidence = 0.89
             else:
-                answer = f"No significant open water bodies are detected (coverage is under {water_pct}%)."
+                answer = f"No significant open water bodies are detected (coverage is {water_ha} hectares, or {water_pct}%)."
                 findings.append("Absence of contiguous low-reflectance specular water signatures.")
                 confidence = 0.84
             focus_mask = water_mask.astype(np.uint8) * 255
 
         elif any(b_word in q_lower for b_word in ["building", "structure", "house", "urban", "city", "built"]):
             if urban_pct > 3.0 or edge_pct > 5.0:
-                answer = f"Yes, built-up structures and urban features are present. Edge density is {edge_pct}% and high-contrast built surfaces occupy ~{urban_pct}% of the scene."
-                findings.append(f"Detected structural edges and building footprints ({urban_pct}% surface fraction).")
+                answer = f"Yes, built-up structures and urban features are present. Edge density is {edge_pct}% and high-contrast built surfaces occupy ~{urban_ha} hectares ({urban_pct}% of the scene)."
+                findings.append(f"Detected structural edges and building footprints ({urban_ha} ha, {urban_pct}% surface fraction).")
                 confidence = 0.87
             else:
-                answer = f"No dense built-up clusters detected. The scene is primarily rural or natural with low structural edge density ({edge_pct}%)."
+                answer = f"No dense built-up clusters detected ({urban_ha} ha, {edge_pct}% edge density)."
                 findings.append(f"Low geometric edge complexity ({edge_pct}%).")
                 confidence = 0.82
             focus_mask = (edges > 0).astype(np.uint8) * 255
 
         elif any(v_word in q_lower for v_word in ["vegetation", "tree", "forest", "green", "agriculture", "crop", "plant"]):
-            answer = f"The satellite image contains approximately {veg_pct}% vegetation and green canopy cover according to the Visible Atmospherically Resistant Index (VARI)."
-            findings.append(f"Vegetation index (VARI) indicates {veg_pct}% photosynthetic biomass.")
+            answer = f"The satellite image contains approximately {veg_ha} hectares ({veg_pct}%) of vegetation and green canopy cover according to the Visible Atmospherically Resistant Index (VARI)."
+            findings.append(f"Vegetation index (VARI) indicates {veg_ha} ha ({veg_pct}%) photosynthetic biomass.")
             confidence = 0.91
             focus_mask = veg_mask.astype(np.uint8) * 255
 
         elif any(d_word in q_lower for d_word in ["dominant", "what kind of land", "land cover", "what is this", "type of terrain"]):
             # Determine dominant class
-            classes = [("Vegetation/Canopy", veg_pct), ("Built-up/Urban", urban_pct), ("Open Water", water_pct), ("Bare Soil/Dryland", soil_pct)]
+            classes = [("Vegetation/Canopy", veg_pct, veg_ha), ("Built-up/Urban", urban_pct, urban_ha), ("Open Water", water_pct, water_ha), ("Bare Soil/Dryland", soil_pct, pixels_to_hectares(int(np.sum(soil_mask)), pixel_area_m2))]
             classes.sort(key=lambda x: x[1], reverse=True)
             dominant = classes[0]
-            answer = f"The dominant land cover in this scene is {dominant[0]} ({dominant[1]}%), followed by {classes[1][0]} ({classes[1][1]}%)."
-            findings.extend([f"{c[0]}: {c[1]}%" for c in classes])
+            answer = f"The dominant land cover in this {total_ha} ha scene is {dominant[0]} ({dominant[2]} ha, {dominant[1]}%), followed by {classes[1][0]} ({classes[1][2]} ha, {classes[1][1]}%)."
+            findings.extend([f"{c[0]}: {c[2]} ha ({c[1]}%)" for c in classes])
             confidence = 0.88
             focus_mask = ((vari > 0.08) | (gray > 120)).astype(np.uint8) * 255
 
         else:
             # General query answering
             answer = (
-                f"Based on remote sensing inspection, the image has a radiometric brightness of {round(float(np.mean(gray)), 2)} "
-                f"with {veg_pct}% vegetation cover, {urban_pct}% built-up structures, and {water_pct}% water bodies."
+                f"Based on remote sensing inspection ({total_ha} ha scene), the image has {veg_ha} ha ({veg_pct}%) vegetation cover, "
+                f"{urban_ha} ha ({urban_pct}%) built-up structures, and {water_ha} ha ({water_pct}%) water bodies."
             )
-            findings.append(f"Scene composition: {veg_pct}% vegetation, {urban_pct}% built-up, {water_pct}% water, {edge_pct}% edge complexity.")
+            findings.append(f"Scene composition ({total_ha} ha): {veg_ha} ha vegetation, {urban_ha} ha built-up, {water_ha} ha water, {edge_pct}% edge complexity.")
             confidence = 0.80
             focus_mask = cv2.Canny(gray, 50, 150)
 
@@ -137,11 +144,31 @@ class VQAAnalyzer(AnalysisTool):
             "metadata": {"query": user_query}
         })
 
+        # Extract top highlight regions from focus_mask for map overlay
+        vqa_boxes = []
+        contours, _ = cv2.findContours(focus_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        min_box_area = max(60, int(total_pixels * 0.001))
+        for idx, cnt in enumerate(sorted(contours, key=cv2.contourArea, reverse=True)[:10], start=1):
+            area = cv2.contourArea(cnt)
+            if area < min_box_area:
+                continue
+            x, y, bw, bh = cv2.boundingRect(cnt)
+            vqa_boxes.append({
+                "label": f"Focus Region #{idx}",
+                "confidence": round(confidence, 2),
+                "box": [int(x), int(y), int(x + bw), int(y + bh)],
+                "area_pixels": int(area),
+            })
+
         stats = {
             "query": user_query,
             "vegetation_pct": veg_pct,
+            "vegetation_area_hectares": veg_ha,
             "urban_structures_pct": urban_pct,
+            "urban_area_hectares": urban_ha,
             "water_bodies_pct": water_pct,
+            "water_area_hectares": water_ha,
+            "total_area_hectares": total_ha,
             "structural_edge_density_pct": edge_pct
         }
 
@@ -158,7 +185,7 @@ class VQAAnalyzer(AnalysisTool):
             "is_baseline": True,
             "visual_evidences": visual_evidences,
             "statistics": stats,
-            "bounding_boxes": [],
+            "bounding_boxes": vqa_boxes,
             "tools_invoked": ["SpatialQueryParser", "RadiometricProfiler", "VQA_ReasoningEngine", "AttentionEvidenceVisualizer"]
         }
 

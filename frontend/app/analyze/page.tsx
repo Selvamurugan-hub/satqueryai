@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, Suspense } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { 
   Layers, 
@@ -18,6 +19,11 @@ import { VisualizerCanvas } from "@/components/analyze/VisualizerCanvas";
 import { AIInsightsPanel } from "@/components/analyze/AIInsightsPanel";
 import { StatisticsPanel } from "@/components/analyze/StatisticsPanel";
 import { analyzeQuery, fetchAnalysisDetail, fetchAssetDetail, loadSamplePreset } from "@/lib/api";
+
+const ResultMapOverlay = dynamic(
+  () => import("@/components/stac/ResultMapOverlay"),
+  { ssr: false }
+);
 
 function AnalyzeStudioContent() {
   const searchParams = useSearchParams();
@@ -66,6 +72,9 @@ function AnalyzeStudioContent() {
           setPrimaryImage(data.primary_image);
           setSecondaryImage(data.secondary_image || null);
           setQuery(data.sample_query);
+          setTaskOverride("");
+          setAnalysisResult(null);
+          setErrorMessage(null);
         })
         .catch((err) => console.error("Could not load preset:", err));
     }
@@ -91,6 +100,7 @@ function AnalyzeStudioContent() {
     }
 
     setErrorMessage(null);
+    setAnalysisResult(null);
     setIsAnalyzing(true);
 
     try {
@@ -216,6 +226,14 @@ function AnalyzeStudioContent() {
             boundingBoxes={analysisResult?.bounding_boxes || []}
             taskType={analysisResult?.task_type}
           />
+
+          {primaryImage?.bounds && (
+            <ResultMapOverlay
+              primaryImage={primaryImage}
+              boundingBoxes={analysisResult?.bounding_boxes}
+              taskType={analysisResult?.task_type}
+            />
+          )}
 
           {analysisResult && (
             <StatisticsPanel

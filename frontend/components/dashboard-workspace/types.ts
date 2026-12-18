@@ -57,6 +57,10 @@ export function extractWorkspaceMetrics(analysis: AnalysisResponse | null): Work
     stats.loss_hectares ??
     stats.vegetation_loss_ha ??
     stats.changed_area_ha ??
+    stats.target_area_hectares ??
+    stats.water_area_hectares ??
+    stats.vegetation_area_hectares ??
+    stats.total_area_hectares ??
     stats.total_area_ha ??
     stats.area_ha;
 

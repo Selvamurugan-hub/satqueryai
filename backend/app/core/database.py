@@ -36,9 +36,11 @@ def ensure_schema_migrations(target_engine=None):
                     conn.execute(text(f"ALTER TABLE image_assets ADD COLUMN {col_name} {col_ddl}"))
     if "analysis_records" in table_names:
         existing_ar = {col["name"] for col in inspector.get_columns("analysis_records")}
-        if "provenance" not in existing_ar:
-            with eng.begin() as conn:
+        with eng.begin() as conn:
+            if "provenance" not in existing_ar:
                 conn.execute(text("ALTER TABLE analysis_records ADD COLUMN provenance JSON"))
+            if "bounding_boxes" not in existing_ar:
+                conn.execute(text("ALTER TABLE analysis_records ADD COLUMN bounding_boxes JSON"))
 
 def get_db():
     db = SessionLocal()

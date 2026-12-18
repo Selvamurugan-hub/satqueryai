@@ -33,6 +33,7 @@ class AgentController:
         primary_band_names: Optional[list] = None,
         secondary_raster_path: Optional[str] = None,
         secondary_band_names: Optional[list] = None,
+        primary_gsd_m: Optional[float] = None,
     ) -> Dict[str, Any]:
         start_time = time.time()
 
@@ -118,6 +119,7 @@ class AgentController:
             "band_names": primary_band_names,
             "secondary_raster_path": secondary_raster_path,
             "secondary_band_names": secondary_band_names,
+            "gsd_m": primary_gsd_m,
         }
 
         # 5. Execute Tool Pipeline
