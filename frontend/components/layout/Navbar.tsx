@@ -100,7 +100,7 @@ export function Navbar() {
     localStorage.removeItem("satquery-auth");
     sessionStorage.removeItem("satquery-pending-user");
     setIsMenuOpen(false);
-    router.push("/login");
+    router.push("/welcome");
   };
 
   const unreadCount = notifications.filter((n) => !n.read).length;

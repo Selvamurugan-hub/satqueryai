@@ -9,7 +9,7 @@ interface DashboardLayoutProps {
   children: React.ReactNode;
 }
 
-const AUTH_ROUTES = ["/login", "/otp"];
+const AUTH_ROUTES = ["/welcome", "/login", "/otp", "/portal-info", "/portal-about"];
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const pathname = usePathname();
@@ -25,7 +25,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     const authRaw = localStorage.getItem("satquery-auth");
     if (!authRaw) {
       setIsAuthorized(false);
-      router.replace("/login");
+      router.replace("/welcome");
     } else {
       setIsAuthorized(true);
     }

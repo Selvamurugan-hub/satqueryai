@@ -82,6 +82,23 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes news-marquee {
+  0% {
+    transform: translateY(0%);
+  }
+  100% {
+    transform: translateY(-50%);
+  }
+}
+
+.animate-news-marquee {
+  animation: news-marquee 18s linear infinite;
+}
+
+.animate-news-marquee:hover {
+  animation-play-state: paused;
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
