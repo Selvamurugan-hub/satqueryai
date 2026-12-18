@@ -68,9 +68,9 @@ export default function LoginPage() {
         {/* Top-left Logo */}
         <div className="relative z-10 flex items-center gap-3">
           <img
-            src="/img/logo.png"
+            src="/img/logo.jpeg"
             alt="SatQuery AI"
-            className="h-10 w-10 rounded-xl object-contain bg-[#071426]/60 p-1 border border-white/15"
+            className="h-10 w-10 rounded-xl object-cover border border-white/15"
           />
           <span className="text-xl font-bold tracking-tight text-white">
             SatQuery AI
@@ -94,9 +94,9 @@ export default function LoginPage() {
           {/* Mobile Brand Header */}
           <div className="flex items-center gap-2.5 lg:hidden">
             <img
-              src="/img/logo.png"
+              src="/img/logo.jpeg"
               alt="SatQuery AI"
-              className="h-9 w-9 rounded-lg object-contain bg-[#071426] p-1"
+              className="h-9 w-9 rounded-lg object-cover"
             />
             <span className="text-lg font-bold tracking-tight text-[#071426]">
               SatQuery AI
