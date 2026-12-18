@@ -5,6 +5,16 @@ from backend.app.core.database import Base
 def _utc_now():
     return datetime.datetime.now(datetime.timezone.utc)
 
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(String(36), primary_key=True, index=True)
+    username = Column(String(64), unique=True, index=True, nullable=False)
+    password_hash = Column(String(255), nullable=False)
+    role = Column(String(20), nullable=False, default="analyst")  # "analyst" | "admin"
+    created_at = Column(DateTime(timezone=True), default=_utc_now)
+
 class ImageAsset(Base):
     __tablename__ = "image_assets"
 

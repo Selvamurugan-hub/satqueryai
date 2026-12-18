@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.main import app
 from backend.app.core.config import settings
+from backend.tests.conftest import get_auth_headers
 
 client = TestClient(app)
 
@@ -23,8 +24,9 @@ def test_samples_endpoint():
     assert len(data["presets"]) >= 3
 
 def test_load_sample_and_change_detection():
+    headers = get_auth_headers(client)
     # Load urban expansion sample
-    load_resp = client.post("/api/samples/load/urban_expansion")
+    load_resp = client.post("/api/samples/load/urban_expansion", headers=headers)
     assert load_resp.status_code == 200
     load_data = load_resp.json()
     
@@ -39,7 +41,7 @@ def test_load_sample_and_change_detection():
         "primary_image_id": primary_id,
         "secondary_image_id": secondary_id
     }
-    analyze_resp = client.post("/api/analyze", json=req_body)
+    analyze_resp = client.post("/api/analyze", json=req_body, headers=headers)
     assert analyze_resp.status_code == 200
     result = analyze_resp.json()
     
@@ -53,13 +55,14 @@ def test_load_sample_and_change_detection():
 
     # Verify Report Generation
     analysis_id = result["id"]
-    report_resp = client.get(f"/api/analyses/{analysis_id}/report")
+    report_resp = client.get(f"/api/analyses/{analysis_id}/report", headers=headers)
     assert report_resp.status_code == 200
     assert report_resp.headers["content-type"] == "application/pdf"
 
 def test_single_image_and_vqa():
+    headers = get_auth_headers(client)
     # Load agriculture sample
-    load_resp = client.post("/api/samples/load/agriculture_canopy")
+    load_resp = client.post("/api/samples/load/agriculture_canopy", headers=headers)
     assert load_resp.status_code == 200
     load_data = load_resp.json()
     primary_id = load_data["primary_image"]["id"]
@@ -69,7 +72,7 @@ def test_single_image_and_vqa():
         "query": "How much vegetation is visible in this satellite scene?",
         "primary_image_id": primary_id
     }
-    analyze_resp = client.post("/api/analyze", json=req_body)
+    analyze_resp = client.post("/api/analyze", json=req_body, headers=headers)
     assert analyze_resp.status_code == 200
     result = analyze_resp.json()
     
@@ -78,8 +81,9 @@ def test_single_image_and_vqa():
     assert len(result["visual_evidences"]) >= 1
 
 def test_optical_sar_fusion():
+    headers = get_auth_headers(client)
     # Load harbor optical + SAR sample
-    load_resp = client.post("/api/samples/load/coastal_harbor_sar")
+    load_resp = client.post("/api/samples/load/coastal_harbor_sar", headers=headers)
     assert load_resp.status_code == 200
     load_data = load_resp.json()
     primary_id = load_data["primary_image"]["id"]
@@ -90,7 +94,7 @@ def test_optical_sar_fusion():
         "primary_image_id": primary_id,
         "secondary_image_id": secondary_id
     }
-    analyze_resp = client.post("/api/analyze", json=req_body)
+    analyze_resp = client.post("/api/analyze", json=req_body, headers=headers)
     assert analyze_resp.status_code == 200
     result = analyze_resp.json()
     

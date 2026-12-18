@@ -235,3 +235,21 @@ class DashboardStats(BaseModel):
     avg_processing_time: float
     recent_analyses: List[HistoryItem]
     supported_tasks: List[str]
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=64)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    role: str
+    username: str
+
+
+class UserMeResponse(BaseModel):
+    id: str
+    username: str
+    role: str

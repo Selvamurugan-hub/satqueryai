@@ -18,6 +18,7 @@ from backend.app.analysis.cross_sensor import (
 from backend.app.core.config import settings
 from backend.app.main import app
 from backend.app.services import stac_service
+from backend.tests.conftest import get_auth_headers
 
 client = TestClient(app)
 
@@ -250,6 +251,6 @@ def test_cross_sensor_endpoint_end_to_end_and_pdf(tmp_path, monkeypatch):
     assert body["provenance"]["s1_item_id"] == "S1_COIMB_1"
     assert body["statistics"]["gap_days"] == pytest.approx(0.83, abs=0.05)
 
-    pdf_resp = client.get(f"/api/analyses/{body['id']}/report")
+    pdf_resp = client.get(f"/api/analyses/{body['id']}/report", headers=get_auth_headers(client))
     assert pdf_resp.status_code == 200
     assert pdf_resp.headers["content-type"] == "application/pdf"

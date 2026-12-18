@@ -11,6 +11,7 @@ from backend.app.core.database import SessionLocal
 from backend.app.main import app
 from backend.app.models.analysis import ImageAsset
 from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
+from backend.tests.conftest import get_auth_headers
 
 client = TestClient(app)
 
@@ -74,12 +75,14 @@ def test_history_save_reopen_and_highlight_payload_shape(tmp_path: Path):
     finally:
         db.close()
 
+    headers = get_auth_headers(client)
     resp = client.post(
         "/api/analyze",
         json={
             "query": "Find buildings in this urban satellite scene",
             "primary_image_id": asset_id,
         },
+        headers=headers,
     )
     assert resp.status_code == 200, resp.text
     data = resp.json()
@@ -95,7 +98,7 @@ def test_history_save_reopen_and_highlight_payload_shape(tmp_path: Path):
     assert len(first_box["box"]) == 4
 
     # Reopen from history and verify answer, bounding_boxes, bounds, and metrics are restored
-    reopened = client.get(f"/api/analyses/{analysis_id}")
+    reopened = client.get(f"/api/analyses/{analysis_id}", headers=headers)
     assert reopened.status_code == 200, reopened.text
     r_data = reopened.json()
     assert r_data["id"] == analysis_id

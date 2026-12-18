@@ -228,7 +228,8 @@ def test_stac_import_and_idempotency(isolated_storage, synthetic_s2_item, monkey
     assert cv_img is not None
 
     # Asset lookup endpoint works for Studio ?id=<asset_id>
-    asset_resp = client.get(f"/api/assets/{img['id']}")
+    from backend.tests.conftest import get_auth_headers
+    asset_resp = client.get(f"/api/assets/{img['id']}", headers=get_auth_headers(client))
     assert asset_resp.status_code == 200
     assert asset_resp.json()["id"] == img["id"]
 
@@ -290,9 +291,11 @@ def test_stac_s2_analysis_computes_real_ndvi_and_hectares(isolated_storage, synt
     assert import_resp.status_code == 200
     asset_id = import_resp.json()["image"]["id"]
 
+    from backend.tests.conftest import get_auth_headers
     analyze_resp = client.post(
         "/api/analyze",
         json={"query": "Show vegetation health", "primary_image_id": asset_id},
+        headers=get_auth_headers(client),
     )
     assert analyze_resp.status_code == 200
     res = analyze_resp.json()

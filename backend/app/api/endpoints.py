@@ -11,8 +11,8 @@ from PIL import Image
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
-from backend.app.core.security import require_api_key
-from backend.app.models.analysis import ImageAsset, AnalysisRecord
+from backend.app.core.security import require_api_key, require_role
+from backend.app.models.analysis import ImageAsset, AnalysisRecord, User
 from backend.app.schemas.analysis import (
     UploadResponse, ImageMetadata, AnalysisRequest, AnalysisResponse,
     HistoryItem, DashboardStats, VisualEvidenceItem, BoundingBox, ExecutionSummary
@@ -80,7 +80,8 @@ def _save_and_inspect_image(file_bytes: bytes, original_filename: str, modality:
 async def upload_image(
     file: UploadFile = File(...),
     modality: str = Form("OPTICAL"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("analyst", "admin")),
 ):
     """Upload a satellite/remote sensing image (Optical, SAR, Multispectral)."""
     try:
@@ -159,7 +160,11 @@ def get_sample_presets():
     }
 
 @router.post("/samples/load/{sample_key}")
-def load_sample_dataset(sample_key: str, db: Session = Depends(get_db)):
+def load_sample_dataset(
+    sample_key: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("analyst", "admin")),
+):
     """Load sample preset into database assets and return their asset IDs."""
     if sample_key == "custom":
         return {
@@ -233,7 +238,11 @@ def load_sample_dataset(sample_key: str, db: Session = Depends(get_db)):
     }
 
 @router.get("/assets/{asset_id}", response_model=ImageMetadata)
-def get_image_asset(asset_id: str, db: Session = Depends(get_db)):
+def get_image_asset(
+    asset_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("analyst", "admin")),
+):
     """Retrieve metadata for a single uploaded, sample, or STAC-imported image asset."""
     asset = db.query(ImageAsset).filter(ImageAsset.id == asset_id).first()
     if not asset:
@@ -244,7 +253,8 @@ def get_image_asset(asset_id: str, db: Session = Depends(get_db)):
 @router.post("/analyze", response_model=AnalysisResponse)
 def analyze_satellite_query(
     request: AnalysisRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("analyst", "admin")),
 ):
     """
     Central AI Agent Vision-Language Remote Sensing Query Endpoint.
@@ -335,7 +345,8 @@ def analyze_satellite_query(
 def list_analyses(
     limit: int = Query(50, ge=1, le=200),
     task_type: Optional[str] = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("analyst", "admin")),
 ):
     """Retrieve historical satellite analyses."""
     query = db.query(AnalysisRecord)
@@ -363,7 +374,11 @@ def list_analyses(
     return items
 
 @router.get("/analyses/{analysis_id}", response_model=AnalysisResponse)
-def get_analysis_detail(analysis_id: str, db: Session = Depends(get_db)):
+def get_analysis_detail(
+    analysis_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("analyst", "admin")),
+):
     """Retrieve complete analysis detail including visual evidences and bounding boxes."""
     record = db.query(AnalysisRecord).filter(AnalysisRecord.id == analysis_id).first()
     if not record:
@@ -411,7 +426,12 @@ def get_analysis_detail(analysis_id: str, db: Session = Depends(get_db)):
     )
 
 @router.delete("/analyses/{analysis_id}")
-def delete_analysis(analysis_id: str, db: Session = Depends(get_db), _auth=Depends(require_api_key)):
+def delete_analysis(
+    analysis_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("analyst", "admin")),
+    _auth=Depends(require_api_key),
+):
     """Delete a single analysis record from history."""
     record = db.query(AnalysisRecord).filter(AnalysisRecord.id == analysis_id).first()
     if not record:
@@ -422,14 +442,22 @@ def delete_analysis(analysis_id: str, db: Session = Depends(get_db), _auth=Depen
     return {"status": "success", "message": f"Analysis {analysis_id} deleted."}
 
 @router.delete("/analyses")
-def clear_all_analyses(db: Session = Depends(get_db), _auth=Depends(require_api_key)):
+def clear_all_analyses(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("admin")),
+    _auth=Depends(require_api_key),
+):
     """Clear all analysis records from history."""
     db.query(AnalysisRecord).delete()
     db.commit()
     return {"status": "success", "message": "All analysis history cleared."}
 
 @router.get("/analyses/{analysis_id}/report")
-def download_analysis_report(analysis_id: str, db: Session = Depends(get_db)):
+def download_analysis_report(
+    analysis_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("analyst", "admin")),
+):
     """Generate and return downloadable PDF Report."""
     record = db.query(AnalysisRecord).filter(AnalysisRecord.id == analysis_id).first()
     if not record:
