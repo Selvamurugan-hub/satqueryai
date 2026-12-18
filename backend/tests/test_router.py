@@ -2,13 +2,19 @@ from pathlib import Path
 
 from backend.app.agents.classifier import TaskClassifier
 from backend.app.agents.controller import agent_controller
-from backend.scripts.eval_metrics import evaluate_router
+from backend.scripts.eval_metrics import evaluate_router, evaluate_router_held_out
 
 
 def test_router_30_questions_accuracy_at_least_90_pct():
     result = evaluate_router()
     assert result["total_questions"] == 30
     assert result["accuracy"] >= 0.90, f"Router accuracy too low: {result['accuracy_pct']}%"
+
+
+def test_router_held_out_15_questions_accuracy_at_least_90_pct():
+    result = evaluate_router_held_out()
+    assert result["total_questions"] == 15
+    assert result["accuracy"] >= 0.90, f"Held-out router accuracy too low: {result['accuracy_pct']}%"
 
 
 def test_classifier_returns_unsupported_for_out_of_scope_queries():

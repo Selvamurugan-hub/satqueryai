@@ -1,5 +1,8 @@
-﻿venv/
+venv/
 .venv/
+env/
+.env/
+data/benchmarks/
 __pycache__/
 *.pyc
 .env

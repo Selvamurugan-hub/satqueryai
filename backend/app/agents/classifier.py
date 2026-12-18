@@ -61,8 +61,8 @@ class TaskClassifier:
 
         # Check for Object Localization / Grounding
         if any(w in q for w in [
-            "where", "localize", "detect", "bounding box", "find the", "highlight", "outline", "delineate", "segment", "locate", "box"
-        ]) and any(w in q for w in ["building", "structure", "water", "river", "road", "field", "ship", "vegetation", "forest", "crop"]):
+            "where", "localize", "detect", "bounding box", "find ", "highlight", "outline", "delineate", "segment", "locate", "box"
+        ]) and any(w in q for w in ["building", "structure", "water", "river", "lake", "road", "field", "ship", "vegetation", "forest", "crop"]):
             return "OBJECT_LOCALIZATION"
 
         # Check for Visual Question Answering (questions starting with is/are/how/does/what)

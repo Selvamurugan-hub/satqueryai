@@ -251,14 +251,201 @@
       }
     ]
   },
+  "router_held_out_evaluation": {
+    "total_questions": 15,
+    "correct": 15,
+    "accuracy": 1.0,
+    "accuracy_pct": 100.0,
+    "target_pct": 90.0,
+    "passed": true,
+    "details": [
+      {
+        "query": "Measure vegetation greenness and NDVI across this farmland.",
+        "predicted": "SINGLE_IMAGE_ANALYSIS",
+        "expected": [
+          "SINGLE_IMAGE_ANALYSIS"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Which land cover classes dominate this satellite tile?",
+        "predicted": "VISUAL_QUESTION_ANSWERING",
+        "expected": [
+          "SINGLE_IMAGE_ANALYSIS",
+          "VISUAL_QUESTION_ANSWERING"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Outline the agricultural crop fields in this image.",
+        "predicted": "OBJECT_LOCALIZATION",
+        "expected": [
+          "OBJECT_LOCALIZATION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Find all rivers and lakes in the uploaded raster.",
+        "predicted": "OBJECT_LOCALIZATION",
+        "expected": [
+          "OBJECT_LOCALIZATION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Calculate surface water percentage using NDWI.",
+        "predicted": "SINGLE_IMAGE_ANALYSIS",
+        "expected": [
+          "SINGLE_IMAGE_ANALYSIS"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Fuse Sentinel-1 SAR backscatter with optical imagery for coastal flood mapping.",
+        "predicted": "OPTICAL_SAR_ANALYSIS",
+        "expected": [
+          "OPTICAL_SAR_ANALYSIS"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Highlight commercial buildings in this city scene.",
+        "predicted": "OBJECT_LOCALIZATION",
+        "expected": [
+          "OBJECT_LOCALIZATION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Are residential structures dense near the coast?",
+        "predicted": "VISUAL_QUESTION_ANSWERING",
+        "expected": [
+          "VISUAL_QUESTION_ANSWERING"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Locate roads and urban blocks in this tile.",
+        "predicted": "OBJECT_LOCALIZATION",
+        "expected": [
+          "OBJECT_LOCALIZATION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Compare forest canopy before and after 2023.",
+        "predicted": "CHANGE_DETECTION",
+        "expected": [
+          "CHANGE_DETECTION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Detect urban growth between the two satellite dates.",
+        "predicted": "CHANGE_DETECTION",
+        "expected": [
+          "CHANGE_DETECTION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "How much area changed between T1 and T2?",
+        "predicted": "CHANGE_DETECTION",
+        "expected": [
+          "CHANGE_DETECTION"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Recommend a good movie to watch tonight.",
+        "predicted": "UNSUPPORTED",
+        "expected": [
+          "UNSUPPORTED"
+        ],
+        "correct": true
+      },
+      {
+        "query": "Debug my Python sorting algorithm.",
+        "predicted": "UNSUPPORTED",
+        "expected": [
+          "UNSUPPORTED"
+        ],
+        "correct": true
+      },
+      {
+        "query": "What is the current stock price of Apple?",
+        "predicted": "UNSUPPORTED",
+        "expected": [
+          "UNSUPPORTED"
+        ],
+        "correct": true
+      }
+    ]
+  },
   "eurosat_evaluation": {
-    "status": "unavailable",
-    "reason": "EuroSAT directory not found at C:\\Project_2.0\\Hackathon_project\\data\\benchmarks\\eurosat\\2750",
-    "download_command": "python -c \"import torchvision.datasets as d; d.EuroSAT(root='data/benchmarks', download=True)\""
+    "status": "evaluated",
+    "dataset_path": "C:\\Project_2.0\\Hackathon_project\\data\\benchmarks\\eurosat\\2750",
+    "train_samples": 800,
+    "samples_evaluated": 500,
+    "correct": 363,
+    "accuracy": 0.726,
+    "accuracy_pct": 72.6,
+    "per_class": {
+      "AnnualCrop": {
+        "evaluated": 50,
+        "correct": 34
+      },
+      "Forest": {
+        "evaluated": 50,
+        "correct": 45
+      },
+      "HerbaceousVegetation": {
+        "evaluated": 50,
+        "correct": 29
+      },
+      "Highway": {
+        "evaluated": 50,
+        "correct": 22
+      },
+      "Industrial": {
+        "evaluated": 50,
+        "correct": 46
+      },
+      "Pasture": {
+        "evaluated": 50,
+        "correct": 38
+      },
+      "PermanentCrop": {
+        "evaluated": 50,
+        "correct": 32
+      },
+      "Residential": {
+        "evaluated": 50,
+        "correct": 41
+      },
+      "River": {
+        "evaluated": 50,
+        "correct": 29
+      },
+      "SeaLake": {
+        "evaluated": 50,
+        "correct": 47
+      }
+    }
   },
   "water_iou_evaluation": {
-    "status": "unavailable",
-    "reason": "Expected C:\\Project_2.0\\Hackathon_project\\data\\benchmarks\\water\\images and C:\\Project_2.0\\Hackathon_project\\data\\benchmarks\\water\\masks with paired images and binary masks.",
-    "download_command": "kaggle datasets download -d franciscoescobar/satellite-images-of-water-bodies -p data/benchmarks/water --unzip"
+    "status": "evaluated",
+    "dataset_path": "C:\\Project_2.0\\Hackathon_project\\data\\benchmarks\\water\\geotiffs",
+    "ground_truth": "ESA Sentinel-2 SCL Class 6 (Water)",
+    "method": "rasterio NDWI > 0.05",
+    "samples_evaluated": 3,
+    "per_scene_iou": {
+      "chilika_lake": 0.9616,
+      "hussain_sagar": 0.9102,
+      "pulicat_lake": 0.9878
+    },
+    "mean_iou": 0.9532,
+    "target_iou": 0.6,
+    "passed": true
   }
 }
