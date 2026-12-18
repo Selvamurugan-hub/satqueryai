@@ -107,3 +107,11 @@ def test_history_save_reopen_and_highlight_payload_shape(tmp_path: Path):
     assert r_data["primary_image"]["bounds"] == bounds
     assert r_data["bounding_boxes"] == data["bounding_boxes"]
     assert r_data["statistics"]["target_area_hectares"] == data["statistics"]["target_area_hectares"]
+
+    # GeoJSON export returns valid EPSG:4326 FeatureCollection
+    geo_resp = client.get(f"/api/analyses/{analysis_id}/geojson", headers=headers)
+    assert geo_resp.status_code == 200, geo_resp.text
+    fc = geo_resp.json()
+    assert fc["type"] == "FeatureCollection"
+    assert len(fc["features"]) >= 1
+    assert fc["features"][0]["properties"]["analysis_id"] == analysis_id

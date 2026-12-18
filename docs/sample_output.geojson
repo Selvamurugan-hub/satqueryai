@@ -1,0 +1,196 @@
+{
+  "type": "FeatureCollection",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "EPSG:4326"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.239087,
+              13.55985
+            ],
+            [
+              80.290174,
+              13.55985
+            ],
+            [
+              80.290174,
+              13.620245
+            ],
+            [
+              80.239087,
+              13.620245
+            ],
+            [
+              80.239087,
+              13.55985
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "label": "Water bodies #5",
+        "class": "Water bodies #5",
+        "confidence": 0.79,
+        "area_ha": 2487.54,
+        "analysis_id": "9dcadc9f-b188-4765-8fd7-7df6e0face96"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.229815,
+              13.55985
+            ],
+            [
+              80.264677,
+              13.55985
+            ],
+            [
+              80.264677,
+              13.60492
+            ],
+            [
+              80.229815,
+              13.60492
+            ],
+            [
+              80.229815,
+              13.55985
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "label": "Water bodies #2",
+        "class": "Water bodies #2",
+        "confidence": 0.71,
+        "area_ha": 118.6,
+        "analysis_id": "9dcadc9f-b188-4765-8fd7-7df6e0face96"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.231669,
+              13.609726
+            ],
+            [
+              80.236676,
+              13.609726
+            ],
+            [
+              80.236676,
+              13.614079
+            ],
+            [
+              80.231669,
+              13.614079
+            ],
+            [
+              80.231669,
+              13.609726
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "label": "Water bodies #3",
+        "class": "Water bodies #3",
+        "confidence": 0.72,
+        "area_ha": 3.46,
+        "analysis_id": "9dcadc9f-b188-4765-8fd7-7df6e0face96"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.235378,
+              13.594854
+            ],
+            [
+              80.237603,
+              13.594854
+            ],
+            [
+              80.237603,
+              13.596395
+            ],
+            [
+              80.235378,
+              13.596395
+            ],
+            [
+              80.235378,
+              13.594854
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "label": "Water bodies #1",
+        "class": "Water bodies #1",
+        "confidence": 0.79,
+        "area_ha": 2.48,
+        "analysis_id": "9dcadc9f-b188-4765-8fd7-7df6e0face96"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.230649,
+              13.614985
+            ],
+            [
+              80.233338,
+              13.614985
+            ],
+            [
+              80.233338,
+              13.617615
+            ],
+            [
+              80.230649,
+              13.617615
+            ],
+            [
+              80.230649,
+              13.614985
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "label": "Water bodies #4",
+        "class": "Water bodies #4",
+        "confidence": 0.73,
+        "area_ha": 2.0,
+        "analysis_id": "9dcadc9f-b188-4765-8fd7-7df6e0face96"
+      }
+    }
+  ]
+}
