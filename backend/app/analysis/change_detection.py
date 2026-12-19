@@ -148,17 +148,40 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         h_a, w_a = img_a.shape[:2]
         h_b, w_b = img_b.shape[:2]
 
-        # 1. Alignment / Dimension match
+        # 1. Alignment / Dimension match & lightweight co-registration
         # TODO: Two STAC dates acquired over the same Sentinel-2 MGRS tile are already co-registered
         # on the same UTM grid; when raster_path + CRS/transform exist, crop to common bounds instead of resizing.
         if (h_a, w_a) != (h_b, w_b):
-            # Resize image B to match image A
             img_b = cv2.resize(img_b, (w_a, h_a), interpolation=cv2.INTER_AREA)
 
         rgb_a = cv2.cvtColor(img_a, cv2.COLOR_BGR2RGB)
         rgb_b = cv2.cvtColor(img_b, cv2.COLOR_BGR2RGB)
-        gray_a = cv2.cvtColor(img_a, cv2.COLOR_BGR2GRAY)
-        gray_b = cv2.cvtColor(img_b, cv2.COLOR_BGR2GRAY)
+
+        # Lightweight translation co-registration via phase correlation for non-georeferenced pairs
+        if not (inputs.get("raster_path") and inputs.get("secondary_raster_path")):
+            try:
+                ga_f = cv2.cvtColor(rgb_a, cv2.COLOR_RGB2GRAY).astype(np.float32)
+                gb_f = cv2.cvtColor(rgb_b, cv2.COLOR_RGB2GRAY).astype(np.float32)
+                (dx, dy), resp = cv2.phaseCorrelate(ga_f, gb_f)
+                shift_mag = float(np.hypot(dx, dy))
+                if 0.5 <= shift_mag <= 25.0 and resp > 0.15:
+                    M = np.float32([[1, 0, -dx], [0, 1, -dy]])
+                    rgb_b = cv2.warpAffine(rgb_b, M, (w_a, h_a), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+            except Exception:
+                pass
+
+        # Radiometric normalization: match per-channel mean/std of T2 to T1 to suppress global exposure/illumination drift
+        rgb_b_norm = rgb_b.astype(np.float32)
+        for ch in range(3):
+            ca = rgb_a[:, :, ch].astype(np.float32)
+            cb = rgb_b_norm[:, :, ch]
+            std_b = float(np.std(cb))
+            if std_b > 1e-3:
+                rgb_b_norm[:, :, ch] = (cb - float(np.mean(cb))) * (float(np.std(ca)) / std_b) + float(np.mean(ca))
+        rgb_b_norm = np.clip(rgb_b_norm, 0, 255).astype(np.uint8)
+
+        gray_a = cv2.cvtColor(rgb_a, cv2.COLOR_RGB2GRAY)
+        gray_b = cv2.cvtColor(rgb_b_norm, cv2.COLOR_RGB2GRAY)
 
         total_pixels = w_a * h_a
 
@@ -167,19 +190,40 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         diff_map = (diff_map * 255).astype("uint8")
         inverted_diff = 255 - diff_map
 
-        # 3. Absolute Radiometric Difference & Thresholding
+        # 3. Absolute Radiometric Difference & Otsu with minimum change floor
         abs_diff = cv2.absdiff(gray_a, gray_b)
-        
-        # Blur to reduce high-frequency sensor noise
         blurred_diff = cv2.GaussianBlur(abs_diff, (5, 5), 0)
-        
-        # Otsu's thresholding for optimal binary change separation
-        thresh_val, binary_mask = cv2.threshold(blurred_diff, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-        
-        # Morphological filtering to remove isolated speckles and join contiguous clusters
+
+        otsu_thresh, _ = cv2.threshold(blurred_diff, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        effective_thresh = max(float(otsu_thresh), 28.0)
+        binary_mask = (blurred_diff >= effective_thresh).astype(np.uint8) * 255
+
+        # Morphological filtering + small-blob removal
         kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
         cleaned_mask = cv2.morphologyEx(binary_mask, cv2.MORPH_OPEN, kernel, iterations=1)
         cleaned_mask = cv2.morphologyEx(cleaned_mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+
+        # Apply SCL cloud/shadow masking when Sentinel-2 rasters are present
+        for r_key, b_key in (("raster_path", "band_names"), ("secondary_raster_path", "secondary_band_names")):
+            rp = inputs.get(r_key)
+            bnames = inputs.get(b_key) or []
+            if rp and os.path.exists(rp) and "scl" in bnames:
+                try:
+                    with rasterio.open(str(rp)) as src_scl:
+                        scl_arr = src_scl.read(bnames.index("scl") + 1).astype(np.int32)
+                    c_mask = np.isin(scl_arr, list(_SCL_CLOUD_SHADOW)).astype(np.uint8)
+                    if c_mask.shape[:2] != (h_a, w_a):
+                        c_mask = cv2.resize(c_mask, (w_a, h_a), interpolation=cv2.INTER_NEAREST)
+                    cleaned_mask[c_mask > 0] = 0
+                except Exception:
+                    pass
+
+        # Remove small isolated blobs (< 0.05% of image or < 50 px)
+        min_blob_px = max(50, int(total_pixels * 0.0005))
+        n_cc, cc_labels, cc_stats, _ = cv2.connectedComponentsWithStats(cleaned_mask, connectivity=8)
+        for lbl in range(1, n_cc):
+            if cc_stats[lbl, cv2.CC_STAT_AREA] < min_blob_px:
+                cleaned_mask[cc_labels == lbl] = 0
 
         # 4. Statistical Metrics
         changed_pixels = int(np.sum(cleaned_mask > 0))
@@ -339,12 +383,15 @@ class ChangeDetectionAnalyzer(AnalysisTool):
 
         if has_known_gsd:
             px_area_m2 = get_pixel_area_m2(primary_raster, gsd_m)
-            total_changed_ha = pixels_to_hectares(changed_pixels, px_area_m2)
-            veg_loss_ha_rgb = pixels_to_hectares(int(np.sum(veg_loss_mask)), px_area_m2)
-            veg_gain_ha_rgb = pixels_to_hectares(int(np.sum(veg_gain_mask)), px_area_m2)
-            structural_ha = pixels_to_hectares(int(np.sum(structural_mask)), px_area_m2)
+            scene_area_ha = pixels_to_hectares(total_pixels, px_area_m2)
+            total_changed_ha = min(scene_area_ha, pixels_to_hectares(changed_pixels, px_area_m2))
+            veg_loss_ha_rgb = min(total_changed_ha, pixels_to_hectares(int(np.sum(veg_loss_mask)), px_area_m2))
+            veg_gain_ha_rgb = min(total_changed_ha, pixels_to_hectares(int(np.sum(veg_gain_mask)), px_area_m2))
+            structural_ha = min(total_changed_ha, pixels_to_hectares(int(np.sum(structural_mask)), px_area_m2))
+            assert total_changed_ha <= scene_area_ha, "Changed area cannot exceed total scene area."
             stats.update({
                 "hectares_available": True,
+                "scene_area_hectares": scene_area_ha,
                 "total_changed_hectares": total_changed_ha,
                 "vegetation_loss_hectares": veg_loss_ha_rgb,
                 "vegetation_gain_hectares": veg_gain_ha_rgb,
@@ -352,7 +399,8 @@ class ChangeDetectionAnalyzer(AnalysisTool):
                 "pixel_area_m2": round(px_area_m2, 2),
             })
             findings.append(
-                f"Area measurements: {total_changed_ha} ha total changed "
+                f"Area measurements ({scene_area_ha} ha total scene @ {round(px_area_m2, 2)} m²/px): "
+                f"{total_changed_ha} ha total changed "
                 f"({structural_ha} ha structural, {veg_loss_ha_rgb} ha vegetation loss, {veg_gain_ha_rgb} ha vegetation gain)."
             )
         else:

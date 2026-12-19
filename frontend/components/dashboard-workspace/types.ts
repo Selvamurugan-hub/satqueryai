@@ -41,17 +41,25 @@ export function extractWorkspaceMetrics(analysis: AnalysisResponse | null): Work
   const stats = analysis.statistics || {};
   const breakdown = stats.breakdown || {};
 
-  const rawChanged =
+  const rawChangedHa =
+    stats.hectares_available === false
+      ? null
+      : (stats.total_changed_hectares ?? stats.changed_area_ha ?? null);
+
+  const rawChangedPct =
     stats.total_change_percentage ??
     stats.changed_area_pct ??
+    stats.total_coverage_pct ??
     stats.water_area_pct ??
     stats.vegetation_pct ??
     breakdown.structural_or_urban_change_pct;
 
   const changedArea =
-    typeof rawChanged === "number" && Number.isFinite(rawChanged)
-      ? `${rawChanged.toFixed(1)}%`
-      : "—";
+    typeof rawChangedHa === "number" && Number.isFinite(rawChangedHa)
+      ? `${rawChangedHa.toFixed(1)} ha`
+      : typeof rawChangedPct === "number" && Number.isFinite(rawChangedPct)
+        ? `${rawChangedPct.toFixed(1)}%`
+        : "—";
 
   const rawLossHa =
     stats.hectares_available === false

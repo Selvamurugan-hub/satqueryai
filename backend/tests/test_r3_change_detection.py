@@ -72,6 +72,7 @@ def test_change_detection_rasterio_ndvi_ndwi_and_hectares(tmp_path: Path):
     stats = res["statistics"]
     assert stats["hectares_available"] is True
     assert stats["total_changed_hectares"] > 0
+    assert stats["total_changed_hectares"] <= stats["scene_area_hectares"]
     assert "structural_change_hectares" in stats
     assert stats["mean_ndvi_t1"] > 0.7
     assert stats["mean_ndvi_t2"] < stats["mean_ndvi_t1"]
@@ -131,3 +132,25 @@ def test_change_detection_four_intents_produce_distinct_answers_and_overlays(tmp
     assert len(totals) == 1
     for r in (r_gen, r_area, r_urb, r_veg):
         assert "area in hectares unavailable" in r["natural_language_answer"].lower()
+
+
+def test_radiometric_normalization_suppresses_exposure_drift(tmp_path: Path):
+    """Uniform brightness/exposure shift between T1 and T2 should not trigger false change."""
+    h, w = 80, 80
+    rng = np.random.default_rng(11)
+    t1 = rng.integers(50, 140, size=(h, w, 3), dtype=np.uint8)
+    # Apply global brightness & contrast shift to T2 (no real land-cover change)
+    t2 = np.clip(t1.astype(np.float32) * 0.78 - 12.0, 0, 255).astype(np.uint8)
+    p1 = tmp_path / "t1_exp.png"
+    p2 = tmp_path / "t2_exp.png"
+    Image.fromarray(t1).save(str(p1))
+    Image.fromarray(t2).save(str(p2))
+
+    res = ChangeDetectionAnalyzer().execute({
+        "primary_image_path": str(p1),
+        "secondary_image_path": str(p2),
+        "user_query": "Calculate changed area",
+        "gsd_m": 10.0,
+    })
+    assert res["statistics"]["total_changed_hectares"] <= res["statistics"]["scene_area_hectares"]
+    assert res["statistics"]["total_change_percentage"] < 2.0
