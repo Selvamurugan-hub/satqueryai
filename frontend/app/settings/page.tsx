@@ -33,6 +33,8 @@ import {
   fetchApiKeys,
   fetchAppSettings,
   fetchIntegrationsStatus,
+  testCdseConnection,
+  CdseStatusResponse,
   fetchSystemStatus,
   revokeApiKey,
   updateAppSettings,
@@ -92,6 +94,8 @@ export default function SettingsPage() {
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
   const [integrations, setIntegrations] = useState<IntegrationStatusItem[]>([]);
   const [isLoadingIntegrations, setIsLoadingIntegrations] = useState(false);
+  const [cdseStatus, setCdseStatus] = useState<CdseStatusResponse | null>(null);
+  const [isTestingCdse, setIsTestingCdse] = useState(false);
 
   const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([]);
   const [newKeyLabel, setNewKeyLabel] = useState("");
@@ -126,6 +130,18 @@ export default function SettingsPage() {
       .catch(() => {});
     fetchApiKeys().then(setApiKeys).catch(() => {});
     loadIntegrations(false);
+  };
+
+  const handleTestCdse = async () => {
+    setIsTestingCdse(true);
+    try {
+      const res = await testCdseConnection();
+      setCdseStatus(res);
+    } catch {
+      setCdseStatus({ configured: false, ok: false, message: "Auth failed" });
+    } finally {
+      setIsTestingCdse(false);
+    }
   };
 
   const loadIntegrations = async (refresh: boolean) => {
@@ -586,6 +602,45 @@ export default function SettingsPage() {
               <RefreshCw className={`h-3.5 w-3.5 ${isLoadingIntegrations ? "animate-spin" : ""}`} />
               <span>{t("settings.recheck")}</span>
             </button>
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-soft">
+            <div className="space-y-1 min-w-0">
+              <p className="text-xs font-bold text-foreground">Copernicus</p>
+              <p className="text-[11px] text-muted-foreground font-mono">
+                Copernicus Data Space Ecosystem (OAuth2 / Sentinel-2 L2A Process API)
+              </p>
+              <p className="text-[10px] text-muted-foreground">
+                Status:{" "}
+                <span className="font-mono font-semibold text-foreground">
+                  {cdseStatus ? cdseStatus.message : "Not checked"}
+                </span>
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {cdseStatus && (
+                <span
+                  className={`rounded-full border px-2.5 py-1 text-[10px] font-mono font-bold uppercase ${
+                    cdseStatus.ok
+                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"
+                      : cdseStatus.configured
+                      ? "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                      : "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300"
+                  }`}
+                >
+                  {cdseStatus.ok ? "Connected" : cdseStatus.configured ? "Auth failed" : "Not configured"}
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={isTestingCdse}
+                onClick={handleTestCdse}
+                className="flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-bold text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isTestingCdse ? "animate-spin" : ""}`} />
+                <span>Test connection</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -13,7 +13,151 @@ from backend.app.core.config import settings
 from backend.app.analysis.base import AnalysisTool, tool_registry
 from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
 
-_SCL_CLOUD_SHADOW = {3, 8, 9, 10}
+_SCL_CLOUD_SHADOW = {3, 8, 9, 10, 11}  # shadow, cloud med/high, cirrus, snow
+
+R3_CHANGE_THRESHOLDS: Dict[str, Any] = {
+    "veg_loss_dndvi": -0.15,
+    "veg_gain_dndvi": 0.15,
+    "water_dndwi": 0.20,
+    "min_area_ha": 0.1,
+    "scl_masked_classes": [3, 8, 9, 10, 11],
+}
+
+CHANGE_CLASS_CODES: Dict[int, str] = {
+    1: "vegetation_loss",
+    2: "vegetation_gain",
+    3: "water_gain",
+    4: "water_loss",
+}
+
+
+def _clean_class_mask(mask: np.ndarray, px_area_m2: float, min_area_ha: float = 0.1) -> np.ndarray:
+    """Apply small 3x3 morphological opening and remove components smaller than min_area_ha."""
+    import math
+    m_u8 = (mask.astype(np.uint8)) * 255
+    k3 = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+    m_u8 = cv2.morphologyEx(m_u8, cv2.MORPH_OPEN, k3, iterations=1)
+    min_px = max(1, int(math.ceil((min_area_ha * 10_000.0) / max(px_area_m2, 1e-6))))
+    n_cc, lbl, st, _ = cv2.connectedComponentsWithStats(m_u8, connectivity=8)
+    out = np.zeros_like(mask, dtype=bool)
+    for i in range(1, n_cc):
+        if int(st[i, cv2.CC_STAT_AREA]) >= min_px:
+            out[lbl == i] = True
+    return out
+
+
+def _save_delta_panel_png(delta_arr: np.ndarray, valid_mask: np.ndarray, out_path: Path, title_cmap: str = "RdYlGn") -> None:
+    """Render a [-0.6, +0.6] index delta array to a compressed PNG panel with masked pixels dimmed."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    cmap = plt.get_cmap(title_cmap)
+    normed = np.clip((delta_arr + 0.6) / 1.2, 0.0, 1.0)
+    rgba = (cmap(normed) * 255).astype(np.uint8)
+    rgba[~valid_mask] = [45, 55, 72, 255]  # neutral slate for cloud/masked pixels
+    rgb = rgba[:, :, :3]
+    cv2.imwrite(str(out_path), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_PNG_COMPRESSION, 6])
+
+
+def polygonize_change_class_raster(
+    class_raster_path: str,
+    dndvi_arr: Optional[np.ndarray] = None,
+    dndwi_arr: Optional[np.ndarray] = None,
+    analysis_id: str = "",
+    date_before: Optional[str] = None,
+    date_after: Optional[str] = None,
+    source: str = "cdse",
+    min_area_ha: float = 0.1,
+) -> Dict[str, Any]:
+    """
+    Polygonize a uint8 change-class GeoTIFF (1..4) using rasterio.features.shapes,
+    drop tiny polygons (< min_area_ha), lightly simplify, reproject to EPSG:4326 (lon, lat),
+    and return a valid QGIS-ready GeoJSON FeatureCollection.
+    """
+    from rasterio.features import shapes as rio_shapes
+    from shapely.geometry import shape as shapely_shape, mapping as shapely_mapping
+    from shapely.ops import transform as shapely_transform
+    import pyproj
+
+    with rasterio.open(str(class_raster_path)) as src:
+        cls_arr = src.read(1)
+        src_crs = src.crs
+        src_transform = src.transform
+        px_area_m2 = (
+            abs(float(src_transform.a * src_transform.e))
+            if (src_crs and not src_crs.is_geographic)
+            else get_pixel_area_m2(class_raster_path)
+        )
+
+    to_4326 = None
+    if src_crs and str(src_crs).upper() != "EPSG:4326":
+        transformer = pyproj.Transformer.from_crs(src_crs, "EPSG:4326", always_xy=True)
+        to_4326 = transformer.transform
+
+    features: List[Dict[str, Any]] = []
+    for geom_dict, val in rio_shapes(cls_arr, mask=(cls_arr > 0), transform=src_transform):
+        code = int(val)
+        cls_name = CHANGE_CLASS_CODES.get(code)
+        if not cls_name:
+            continue
+        geom_src = shapely_shape(geom_dict)
+        if not geom_src.is_valid:
+            geom_src = geom_src.buffer(0)
+        if geom_src.is_empty:
+            continue
+
+        # Compute exact area in hectares in native metric CRS when projected
+        if src_crs and not src_crs.is_geographic:
+            area_ha = round(float(geom_src.area) / 10_000.0, 4)
+            geom_simp = geom_src.simplify(2.0, preserve_topology=True)
+        else:
+            # Estimate pixel count via bounds/area ratio
+            geod = pyproj.Geod(ellps="WGS84")
+            area_m2, _ = geod.geometry_area_perimeter(geom_src)
+            area_ha = round(abs(float(area_m2)) / 10_000.0, 4)
+            geom_simp = geom_src.simplify(0.00002, preserve_topology=True)
+
+        if area_ha < min_area_ha:
+            continue
+
+        geom_4326 = shapely_transform(to_4326, geom_simp) if to_4326 else geom_simp
+        if not geom_4326.is_valid:
+            geom_4326 = geom_4326.buffer(0)
+        if geom_4326.is_empty:
+            continue
+
+        mean_dn = None
+        mean_dw = None
+        if dndvi_arr is not None or dndwi_arr is not None:
+            from rasterio.features import geometry_mask
+            poly_mask = ~geometry_mask([geom_dict], out_shape=cls_arr.shape, transform=src_transform, invert=False)
+            if np.any(poly_mask):
+                if dndvi_arr is not None:
+                    mean_dn = round(float(np.mean(dndvi_arr[poly_mask])), 4)
+                if dndwi_arr is not None:
+                    mean_dw = round(float(np.mean(dndwi_arr[poly_mask])), 4)
+
+        features.append({
+            "type": "Feature",
+            "geometry": shapely_mapping(geom_4326),
+            "properties": {
+                "change_class": cls_name,
+                "area_ha": round(area_ha, 2),
+                "date_before": date_before,
+                "date_after": date_after,
+                "mean_delta_ndvi": mean_dn,
+                "mean_delta_ndwi": mean_dw,
+                "analysis_id": analysis_id,
+                "source": source,
+            },
+        })
+
+    return {
+        "type": "FeatureCollection",
+        "crs": {"type": "name", "properties": {"name": "EPSG:4326"}},
+        "features": features,
+    }
 
 
 def coregister_images(rgb_a: np.ndarray, rgb_b: np.ndarray) -> tuple[np.ndarray, bool, str]:
@@ -242,10 +386,18 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             valid &= (red1 != nodata1) & (nir1 != nodata1)
         if nodata2 is not None:
             valid &= (red2 != nodata2) & (nir2 != nodata2)
+
+        total_px = max(h1 * w1, 1)
+        scl_masked_t1_pct = 0.0
+        scl_masked_t2_pct = 0.0
         if "scl" in bands_t1:
-            valid &= ~np.isin(arr1[bands_t1.index("scl")].astype(np.int32), list(_SCL_CLOUD_SHADOW))
+            m1 = np.isin(arr1[bands_t1.index("scl")].astype(np.int32), list(_SCL_CLOUD_SHADOW))
+            scl_masked_t1_pct = round(float(np.mean(m1) * 100.0), 2)
+            valid &= ~m1
         if "scl" in bands_t2:
-            valid &= ~np.isin(arr2[bands_t2.index("scl")].astype(np.int32), list(_SCL_CLOUD_SHADOW))
+            m2 = np.isin(arr2[bands_t2.index("scl")].astype(np.int32), list(_SCL_CLOUD_SHADOW))
+            scl_masked_t2_pct = round(float(np.mean(m2) * 100.0), 2)
+            valid &= ~m2
 
         if not np.any(valid):
             return None
@@ -254,16 +406,23 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         ndvi2 = np.zeros((h1, w1), dtype=np.float32)
         ndvi1[valid] = np.clip((nir1[valid] - red1[valid]) / (nir1[valid] + red1[valid] + 1e-6), -1.0, 1.0)
         ndvi2[valid] = np.clip((nir2[valid] - red2[valid]) / (nir2[valid] + red2[valid] + 1e-6), -1.0, 1.0)
+        dndvi = np.zeros((h1, w1), dtype=np.float32)
+        dndvi[valid] = ndvi2[valid] - ndvi1[valid]
 
         mean_ndvi_t1 = round(float(np.mean(ndvi1[valid])), 4)
         mean_ndvi_t2 = round(float(np.mean(ndvi2[valid])), 4)
         ndvi_delta = round(mean_ndvi_t2 - mean_ndvi_t1, 4)
 
         px_area_m2 = get_pixel_area_m2(raster_t1, gsd_m)
-        veg_loss_mask = valid & ((ndvi2 - ndvi1) < -0.15)
-        veg_gain_mask = valid & ((ndvi2 - ndvi1) > 0.15)
+        min_ha = float(R3_CHANGE_THRESHOLDS["min_area_ha"])
+        veg_loss_mask = _clean_class_mask(valid & (dndvi <= R3_CHANGE_THRESHOLDS["veg_loss_dndvi"]), px_area_m2, min_ha)
+        veg_gain_mask = _clean_class_mask(valid & (dndvi >= R3_CHANGE_THRESHOLDS["veg_gain_dndvi"]), px_area_m2, min_ha)
         veg_loss_ha = pixels_to_hectares(int(np.sum(veg_loss_mask)), px_area_m2)
         veg_gain_ha = pixels_to_hectares(int(np.sum(veg_gain_mask)), px_area_m2)
+
+        class_arr = np.zeros((h1, w1), dtype=np.uint8)
+        class_arr[veg_loss_mask] = 1
+        class_arr[veg_gain_mask] = 2
 
         out: Dict[str, Any] = {
             "mean_ndvi_t1": mean_ndvi_t1,
@@ -271,10 +430,16 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             "ndvi_delta": ndvi_delta,
             "vegetation_loss_hectares": veg_loss_ha,
             "vegetation_gain_hectares": veg_gain_ha,
+            "cloud_masked_t1_pct": scl_masked_t1_pct,
+            "cloud_masked_t2_pct": scl_masked_t2_pct,
             "reprojected_t2": reprojected_t2,
             "pixel_area_m2": round(px_area_m2, 2),
+            "scene_area_hectares": pixels_to_hectares(total_px, px_area_m2),
+            "valid_area_hectares": pixels_to_hectares(int(np.sum(valid)), px_area_m2),
+            "thresholds": dict(R3_CHANGE_THRESHOLDS),
         }
 
+        dndwi = np.zeros((h1, w1), dtype=np.float32)
         if "green" in bands_t1 and "green" in bands_t2:
             g1, g2 = arr1[bands_t1.index("green")], arr2[bands_t2.index("green")]
             w_valid = valid & np.isfinite(g1) & np.isfinite(g2) & ((g1 + nir1) > 0) & ((g2 + nir2) > 0)
@@ -283,16 +448,53 @@ class ChangeDetectionAnalyzer(AnalysisTool):
                 ndwi2 = np.zeros((h1, w1), dtype=np.float32)
                 ndwi1[w_valid] = np.clip((g1[w_valid] - nir1[w_valid]) / (g1[w_valid] + nir1[w_valid] + 1e-6), -1.0, 1.0)
                 ndwi2[w_valid] = np.clip((g2[w_valid] - nir2[w_valid]) / (g2[w_valid] + nir2[w_valid] + 1e-6), -1.0, 1.0)
+                dndwi[w_valid] = ndwi2[w_valid] - ndwi1[w_valid]
                 mean_ndwi_t1 = round(float(np.mean(ndwi1[w_valid])), 4)
                 mean_ndwi_t2 = round(float(np.mean(ndwi2[w_valid])), 4)
                 ndwi_delta = round(mean_ndwi_t2 - mean_ndwi_t1, 4)
-                water_change_mask = w_valid & (np.abs(ndwi2 - ndwi1) > 0.15)
+
+                w_thr = float(R3_CHANGE_THRESHOLDS["water_dndwi"])
+                water_gain_mask = _clean_class_mask(w_valid & (dndwi >= w_thr) & (ndwi1 <= 0.0) & (ndwi2 > 0.0), px_area_m2, min_ha)
+                water_loss_mask = _clean_class_mask(w_valid & (dndwi <= -w_thr) & (ndwi1 > 0.0) & (ndwi2 <= 0.0), px_area_m2, min_ha)
+                class_arr[water_gain_mask] = 3
+                class_arr[water_loss_mask] = 4
+
+                water_gain_ha = pixels_to_hectares(int(np.sum(water_gain_mask)), px_area_m2)
+                water_loss_ha = pixels_to_hectares(int(np.sum(water_loss_mask)), px_area_m2)
                 out.update({
                     "mean_ndwi_t1": mean_ndwi_t1,
                     "mean_ndwi_t2": mean_ndwi_t2,
                     "ndwi_delta": ndwi_delta,
-                    "water_change_hectares": pixels_to_hectares(int(np.sum(water_change_mask)), px_area_m2),
+                    "water_gain_hectares": water_gain_ha,
+                    "water_loss_hectares": water_loss_ha,
+                    "water_change_hectares": round(water_gain_ha + water_loss_ha, 2),
                 })
+
+        # Save delta panel PNGs and class GeoTIFF for QGIS GeoJSON export
+        r3_id = str(uuid.uuid4())[:8]
+        ndvi_png = settings.OUTPUTS_DIR / f"ndvi_delta_{r3_id}.png"
+        _save_delta_panel_png(dndvi, valid, ndvi_png, "RdYlGn")
+        out["ndvi_delta_url"] = f"/static/outputs/{ndvi_png.name}"
+
+        ndwi_png = settings.OUTPUTS_DIR / f"ndwi_delta_{r3_id}.png"
+        _save_delta_panel_png(dndwi, valid, ndwi_png, "RdBu")
+        out["ndwi_delta_url"] = f"/static/outputs/{ndwi_png.name}"
+
+        class_tif = settings.OUTPUTS_DIR / f"class_map_{r3_id}.tif"
+        with rasterio.open(
+            str(class_tif),
+            "w",
+            driver="GTiff",
+            height=h1,
+            width=w1,
+            count=1,
+            dtype="uint8",
+            crs=crs1,
+            transform=tr1,
+            nodata=0,
+        ) as dst:
+            dst.write(class_arr, 1)
+        out["class_raster_path"] = str(class_tif)
 
         return out
 
@@ -617,6 +819,22 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         if geo_metrics:
             stats.update(geo_metrics)
             tools_invoked.append("Rasterio_NDVI_NDWI_Delta")
+            if geo_metrics.get("ndvi_delta_url"):
+                visual_evidences.append({
+                    "title": f"NDVI delta (T2 - T1, mean Δ {geo_metrics['ndvi_delta']:+.4f})",
+                    "description": "RdYlGn map: Red = vegetation loss (dNDVI <= -0.15), Green = vegetation gain (dNDVI >= +0.15). Slate = cloud/shadow masked.",
+                    "image_url": geo_metrics["ndvi_delta_url"],
+                    "layer_type": "ndvi_delta",
+                    "metadata": {"mean_ndvi_t1": geo_metrics["mean_ndvi_t1"], "mean_ndvi_t2": geo_metrics["mean_ndvi_t2"]},
+                })
+            if geo_metrics.get("ndwi_delta_url"):
+                visual_evidences.append({
+                    "title": f"NDWI delta (T2 - T1, mean Δ {geo_metrics.get('ndwi_delta', 0.0):+.4f})",
+                    "description": "RdBu map: Blue = water gain (dNDWI >= +0.20, crosses 0), Red = water loss (dNDWI <= -0.20, crosses 0). Slate = cloud/shadow masked.",
+                    "image_url": geo_metrics["ndwi_delta_url"],
+                    "layer_type": "ndwi_delta",
+                    "metadata": {"mean_ndwi_t1": geo_metrics.get("mean_ndwi_t1"), "mean_ndwi_t2": geo_metrics.get("mean_ndwi_t2")},
+                })
             reproj_note = " (T2 reprojected/resampled onto T1 grid via rasterio.warp)" if geo_metrics.get("reprojected_t2") else ""
             findings.append(
                 f"GeoTIFF NDVI delta: {geo_metrics['mean_ndvi_t1']} → {geo_metrics['mean_ndvi_t2']} "

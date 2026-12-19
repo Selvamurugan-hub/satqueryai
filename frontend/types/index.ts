@@ -122,7 +122,7 @@ export interface VisualEvidenceItem {
   title: string;
   description: string;
   image_url: string;
-  layer_type: 'overlay' | 'difference_map' | 'mask' | 'heatmap' | 'contours' | 'false_color' | 'edges' | 'histogram' | 'bounding_boxes';
+  layer_type: 'overlay' | 'difference_map' | 'mask' | 'heatmap' | 'contours' | 'false_color' | 'edges' | 'histogram' | 'bounding_boxes' | 'ndvi_delta' | 'ndwi_delta';
   metadata?: Record<string, any>;
 }
 

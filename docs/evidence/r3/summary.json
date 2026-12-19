@@ -1,0 +1,36 @@
+{
+  "aoi_bbox_4326": [
+    76.95,
+    11.0,
+    76.98,
+    11.03
+  ],
+  "crs": "EPSG:32643",
+  "pixel_area_m2": 100.0,
+  "t1": {
+    "date": "2023-01-28",
+    "acquired_at": "2023-01-28T05:10:49.024000Z",
+    "cloud_cover": 0.17,
+    "masked_pct": 0.0
+  },
+  "t2": {
+    "date": "2025-02-16",
+    "acquired_at": "2025-02-16T05:08:09.024Z",
+    "cloud_cover": 0.09,
+    "masked_pct": 0.0
+  },
+  "mean_ndvi_t1": 0.2379,
+  "mean_ndvi_t2": 0.2257,
+  "ndvi_delta": -0.0122,
+  "mean_ndwi_t1": -0.2791,
+  "mean_ndwi_t2": -0.2818,
+  "ndwi_delta": -0.0027,
+  "vegetation_loss_hectares": 17.3,
+  "vegetation_gain_hectares": 1.65,
+  "water_gain_hectares": 0.0,
+  "water_loss_hectares": 0.0,
+  "geojson_feature_count": 24,
+  "geojson_path": "docs\\evidence\\r3\\change_export.geojson",
+  "pdf_path": "docs\\evidence\\r3\\report.pdf",
+  "pdf_size_bytes": 256930
+}

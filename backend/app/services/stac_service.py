@@ -16,6 +16,9 @@ from rasterio.transform import Affine
 from rasterio.warp import transform_bounds
 from rasterio.windows import Window
 
+from backend.app.core.config import settings
+from backend.app.services import cdse_client
+
 logger = logging.getLogger(__name__)
 
 EARTH_SEARCH_URL = "https://earth-search.aws.element84.com/v1"
@@ -109,8 +112,15 @@ def validate_date_range(start: str, end: str) -> Tuple[str, str]:
     return f"{start_d.isoformat()}T00:00:00Z", f"{end_d.isoformat()}T23:59:59Z"
 
 
+def get_preferred_s2_source() -> str:
+    """Return 'cdse' when CDSE credentials are configured, otherwise 'earth-search'."""
+    return "cdse" if cdse_client.is_configured() else "earth-search"
+
+
 def _get_stac_url(collection: str) -> str:
-    return EARTH_SEARCH_URL if collection == S2_COLLECTION else PLANETARY_COMPUTER_URL
+    if collection == S2_COLLECTION:
+        return EARTH_SEARCH_URL
+    return PLANETARY_COMPUTER_URL
 
 
 def _extract_thumbnail_url(item: Any, collection: str) -> Optional[str]:
@@ -144,6 +154,7 @@ def _item_to_dict(item: Any, collection: str) -> Dict[str, Any]:
         "collection": collection,
         "available_bands": available_bands,
         "bbox": list(item.bbox) if item.bbox else None,
+        "source": "earth-search" if collection == S2_COLLECTION else "planetary-computer",
     }
 
 
@@ -424,3 +435,58 @@ def build_preview_png(
         rgb = np.stack(chans, axis=-1)
 
     Image.fromarray(rgb, mode="RGB").save(str(preview_png_path), format="PNG")
+
+
+def fetch_s2_window_with_fallback(
+    bbox: List[float],
+    start_date: str,
+    end_date: str,
+    output_geotiff_path: Path,
+    max_cloud_cover: float = 30.0,
+) -> Dict[str, Any]:
+    """
+    Fetch a Sentinel-2 L2A GeoTIFF window for an AOI and date window.
+    Tries CDSE Sentinel Hub Process API first when credentials are configured,
+    and falls back to Earth Search STAC/COG if CDSE is unconfigured or fails.
+    """
+    clean_bbox = validate_bbox(bbox)
+    if cdse_client.is_configured():
+        try:
+            meta = cdse_client.fetch_sentinel2_window(
+                bbox=clean_bbox,
+                start_date=start_date,
+                end_date=end_date,
+                output_path=output_geotiff_path,
+                max_cloud_cover=max_cloud_cover,
+            )
+            meta["source"] = "cdse"
+            return meta
+        except cdse_client.CDSEError as exc:
+            logger.warning("CDSE Sentinel-2 fetch failed (%s); falling back to Earth Search.", type(exc).__name__)
+
+    scenes, _ = search_scenes(
+        bbox=clean_bbox,
+        start=start_date,
+        end=end_date,
+        collection=S2_COLLECTION,
+        cloud_max=max_cloud_cover,
+        limit=10,
+    )
+    scenes_sorted = sorted(
+        scenes,
+        key=lambda s: (s.get("cloud_cover") if s.get("cloud_cover") is not None else 999.0),
+    )
+    best = scenes_sorted[0]
+    item = fetch_item_by_id(best["item_id"], S2_COLLECTION)
+    meta = fetch_aoi_window(
+        item=item,
+        bbox=clean_bbox,
+        bands=S2_DEFAULT_BANDS,
+        output_geotiff_path=output_geotiff_path,
+        collection=S2_COLLECTION,
+    )
+    meta["source"] = "earth-search"
+    meta["stac_item_id"] = best["item_id"]
+    meta["acquired_at"] = best.get("datetime")
+    meta["cloud_cover"] = best.get("cloud_cover")
+    return meta

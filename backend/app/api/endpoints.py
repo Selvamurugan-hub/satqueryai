@@ -671,6 +671,40 @@ def export_analysis_geojson(
             detail="This analysis has no geographic bounds (import a georeferenced Sentinel-2/STAC raster to export GeoJSON).",
         )
 
+    stats_dict = record.statistics or {}
+    secondary_asset = (
+        db.query(ImageAsset).filter(ImageAsset.id == record.secondary_image_id).first()
+        if record.secondary_image_id
+        else None
+    )
+    date_before = primary_asset.acquired_at.isoformat()[:10] if primary_asset.acquired_at else None
+    date_after = secondary_asset.acquired_at.isoformat()[:10] if (secondary_asset and secondary_asset.acquired_at) else None
+    source_name = primary_asset.source or "upload"
+
+    class_raster_path = stats_dict.get("class_raster_path")
+    if class_raster_path and Path(class_raster_path).exists():
+        from backend.app.analysis.change_detection import polygonize_change_class_raster
+        fc = polygonize_change_class_raster(
+            class_raster_path=class_raster_path,
+            analysis_id=record.id,
+            date_before=date_before,
+            date_after=date_after,
+            source=source_name,
+        )
+        write_audit_log(
+            db,
+            request,
+            "geojson_export",
+            f"analyses/{analysis_id}/geojson",
+            f"features={len(fc['features'])},mode=polygonized",
+            user=current_user,
+        )
+        return Response(
+            content=json.dumps(fc, indent=2),
+            media_type="application/geo+json",
+            headers={"Content-Disposition": f'attachment; filename="SatQuery_{analysis_id[:8]}.geojson"'},
+        )
+
     west, south, east, north = [float(c) for c in primary_asset.bounds]
     img_w = float(primary_asset.width or 1)
     img_h = float(primary_asset.height or 1)
@@ -707,9 +741,15 @@ def export_analysis_geojson(
                 "properties": {
                     "label": box_item.get("label", "Region"),
                     "class": box_item.get("label", "Region"),
+                    "change_class": box_item.get("label", "Region"),
                     "confidence": box_item.get("confidence"),
                     "area_ha": area_ha,
+                    "date_before": date_before,
+                    "date_after": date_after,
+                    "mean_delta_ndvi": stats_dict.get("ndvi_delta"),
+                    "mean_delta_ndwi": stats_dict.get("ndwi_delta"),
                     "analysis_id": record.id,
+                    "source": source_name,
                 },
             }
         )

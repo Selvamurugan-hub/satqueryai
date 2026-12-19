@@ -1,7 +1,9 @@
+import io
 import os
 from pathlib import Path
 import datetime
 from xml.sax.saxutils import escape
+from PIL import Image as PILImage
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 from reportlab.platypus import (
@@ -11,6 +13,19 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 
 from backend.app.core.config import settings
+
+
+def _compress_image_for_pdf(img_path: str, max_width: int = 1000, quality: int = 72) -> io.BytesIO:
+    """Compress an image to JPEG in memory to keep PDF report sizes small."""
+    with PILImage.open(img_path) as im:
+        rgb = im.convert("RGB")
+        if rgb.width > max_width:
+            ratio = max_width / float(rgb.width)
+            rgb = rgb.resize((max_width, max(1, int(rgb.height * ratio))), PILImage.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        rgb.save(buf, format="JPEG", quality=quality, optimize=True)
+        buf.seek(0)
+        return buf
 
 def generate_pdf_report(analysis_data: dict, primary_img_path: str, secondary_img_path: str = None) -> str:
     """
@@ -160,12 +175,12 @@ def generate_pdf_report(analysis_data: dict, primary_img_path: str, secondary_im
             if full_p.exists():
                 evidence_images.append((ev.get("title", "Evidence"), str(full_p)))
 
-    # Render images in 2-column grid
+    # Render images in 2-column grid (compressed JPEG)
     img_cells = []
-    for title, img_p in evidence_images[:4]:  # Top 4 visual evidences
+    for title, img_p in evidence_images[:6]:
         try:
-            rl_img = RLImage(img_p, width=3.2*inch, height=2.2*inch)
-            cell = [Paragraph(f"<b>{title}</b>", ParagraphStyle('ImgT', parent=styles['Normal'], fontSize=8.5, leading=10, textColor=colors.HexColor('#0F172A'))),
+            rl_img = RLImage(_compress_image_for_pdf(img_p), width=3.2*inch, height=2.2*inch)
+            cell = [Paragraph(f"<b>{escape(str(title))}</b>", ParagraphStyle('ImgT', parent=styles['Normal'], fontSize=8.5, leading=10, textColor=colors.HexColor('#0F172A'))),
                     Spacer(1, 3),
                     rl_img]
             img_cells.append(cell)
@@ -194,11 +209,46 @@ def generate_pdf_report(analysis_data: dict, primary_img_path: str, secondary_im
     # 5. Quantitative Metrics (Hectares, NDVI/NDWI) & Bounding Boxes
     stats = analysis_data.get("statistics") or {}
     bboxes = analysis_data.get("bounding_boxes") or []
+    hectares_ok = stats.get("hectares_available", True) is not False
     metric_rows = []
+
+    if hectares_ok and any(k in stats for k in ("vegetation_loss_hectares", "vegetation_gain_hectares", "water_gain_hectares", "water_loss_hectares")):
+        class_rows = [
+            ["Vegetation Loss (dNDVI <= -0.15)", f"{stats.get('vegetation_loss_hectares', 0.0)} ha"],
+            ["Vegetation Gain (dNDVI >= +0.15)", f"{stats.get('vegetation_gain_hectares', 0.0)} ha"],
+        ]
+        if "water_gain_hectares" in stats:
+            class_rows.append(["Water Gain (dNDWI >= +0.20, crosses 0)", f"{stats.get('water_gain_hectares', 0.0)} ha"])
+        if "water_loss_hectares" in stats:
+            class_rows.append(["Water Loss (dNDWI <= -0.20, crosses 0)", f"{stats.get('water_loss_hectares', 0.0)} ha"])
+        if "cloud_masked_t1_pct" in stats:
+            class_rows.append(["Cloud/Shadow/Snow Masked (T1)", f"{stats.get('cloud_masked_t1_pct', 0.0)}%"])
+        if "cloud_masked_t2_pct" in stats:
+            class_rows.append(["Cloud/Shadow/Snow Masked (T2)", f"{stats.get('cloud_masked_t2_pct', 0.0)}%"])
+        story.append(Paragraph("3a. Change Area Summary (Hectares per Class)", section_heading))
+        t_cls = Table(
+            [[Paragraph("<b>Change Class / Mask</b>", bold_body_style), Paragraph("<b>Area / Pct</b>", bold_body_style)]]
+            + [[Paragraph(escape(r[0]), body_style), Paragraph(escape(r[1]), body_style)] for r in class_rows],
+            colWidths=[4.2*inch, 2.8*inch],
+        )
+        t_cls.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#E2E8F0')),
+            ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+            ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E2E8F0')),
+            ('PADDING', (0, 0), (-1, -1), 4),
+        ]))
+        story.append(t_cls)
+        story.append(Spacer(1, 8))
+    elif not hectares_ok:
+        story.append(Paragraph("<i>Indicative only: this image has no ground resolution, so area in hectares is not reported.</i>", body_style))
+        story.append(Spacer(1, 6))
+
     for key, val in stats.items():
-        if isinstance(val, (dict, list)) or key == "query":
+        if isinstance(val, (dict, list)) or key in ("query", "class_raster_path", "ndvi_delta_url", "ndwi_delta_url"):
             continue
-        if any(k in key for k in ("hectare", "ndvi", "ndwi", "ndbi", "change_percentage", "ssim", "coverage", "pixel_area")):
+        if not hectares_ok and "hectare" in key:
+            continue
+        if any(k in key for k in ("hectare", "ndvi", "ndwi", "ndbi", "change_percentage", "ssim", "coverage", "pixel_area", "cloud_masked")):
             label = escape(key.replace("_", " ").title())
             metric_rows.append([Paragraph(f"<b>{label}</b>", body_style), Paragraph(escape(str(val)), body_style)])
 

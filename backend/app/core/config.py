@@ -59,6 +59,13 @@ class Settings(BaseSettings):
         "http://127.0.0.1:8000",
     ]
 
+    # Copernicus Data Space Ecosystem (CDSE) credentials & endpoints (optional)
+    CDSE_CLIENT_ID: str = ""
+    CDSE_CLIENT_SECRET: str = ""
+    CDSE_TOKEN_URL: str = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
+    CDSE_STAC_URL: str = "https://stac.dataspace.copernicus.eu/v1"
+    CDSE_PROCESS_URL: str = "https://sh.dataspace.copernicus.eu/api/v1/process"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -252,6 +252,43 @@ export async function fetchIntegrationsStatus(refresh = false): Promise<Integrat
 }
 
 
+export interface CdseStatusResponse {
+  configured: boolean;
+  ok: boolean;
+  message: string;
+}
+
+
+export async function testCdseConnection(): Promise<CdseStatusResponse> {
+  const res = await apiFetch(`${API_BASE}/integrations/cdse/status`);
+  if (res.status === 403) {
+    return { configured: true, ok: false, message: "Admin access required" };
+  }
+  if (!res.ok) {
+    return { configured: false, ok: false, message: "Auth failed" };
+  }
+  return res.json();
+}
+
+
+export async function downloadAnalysisGeoJson(analysisId: string): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/analyses/${analysisId}/geojson`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "GeoJSON export unavailable for this analysis." }));
+    throw new Error(err.detail || "GeoJSON export failed.");
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `SatQuery_${analysisId.slice(0, 8)}.geojson`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+
 export async function fetchApiKeys(): Promise<ApiKeyItem[]> {
   const res = await apiFetch(`${API_BASE}/keys`);
   if (!res.ok) throw new Error("Failed to fetch API keys.");

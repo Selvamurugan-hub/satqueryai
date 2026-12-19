@@ -632,7 +632,134 @@ export function SwipeCanvas({
           <Download className="h-3.5 w-3.5 text-muted-foreground" />
           <span>Export GeoTIFF</span>
         </button>
+
+        <button
+          type="button"
+          onClick={async () => {
+            if (!analysisResult?.id) return;
+            try {
+              const { downloadAnalysisGeoJson } = await import("@/lib/api");
+              await downloadAnalysisGeoJson(analysisResult.id);
+            } catch {
+              // ignore when analysis has no geo bounds
+            }
+          }}
+          disabled={!analysisResult?.id}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-[12px] font-normal text-foreground hover:border-primary/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        >
+          <Download className="h-3.5 w-3.5 text-muted-foreground" />
+          <span>Export GeoJSON</span>
+        </button>
+
+        {analysisResult && (() => {
+          const st = (analysisResult.statistics || {}) as Record<string, unknown>;
+          const isRealVerified =
+            st.hectares_available !== false &&
+            typeof st.mean_ndvi_t1 === "number" &&
+            typeof st.pixel_area_m2 === "number";
+          return (
+            <span
+              className={`ml-auto inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                isRealVerified
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+              }`}
+            >
+              {isRealVerified ? "Real raster, hectares verified" : "Indicative only"}
+            </span>
+          );
+        })()}
       </div>
+
+      {/* R3 quick layer toggles + hectare class cards (cleanly below canvas) */}
+      {(() => {
+        const st = (analysisResult?.statistics || {}) as Record<string, unknown>;
+        const ndviIdx = evidences.findIndex((e) => e.layer_type === "ndvi_delta");
+        const ndwiIdx = evidences.findIndex((e) => e.layer_type === "ndwi_delta");
+        const overlayIdx = evidences.findIndex((e) => e.layer_type === "overlay");
+        const hasSpectral = typeof st.mean_ndvi_t1 === "number";
+        if (!hasSpectral && ndviIdx < 0 && ndwiIdx < 0) return null;
+        return (
+          <div className="flex flex-col gap-2 rounded-lg border border-border bg-background/80 p-2.5">
+            {(overlayIdx >= 0 || ndviIdx >= 0 || ndwiIdx >= 0) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {overlayIdx >= 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveLayerIdx(overlayIdx);
+                      onActiveViewChange("change_map");
+                    }}
+                    className={`rounded-md border px-2 py-0.5 text-[11px] ${
+                      activeLayerIdx === overlayIdx
+                        ? "border-primary bg-primary/10 text-primary font-medium"
+                        : "border-border text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Change map
+                  </button>
+                )}
+                {ndviIdx >= 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveLayerIdx(ndviIdx);
+                      onActiveViewChange("change_map");
+                    }}
+                    className={`rounded-md border px-2 py-0.5 text-[11px] ${
+                      activeLayerIdx === ndviIdx
+                        ? "border-primary bg-primary/10 text-primary font-medium"
+                        : "border-border text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    NDVI delta
+                  </button>
+                )}
+                {ndwiIdx >= 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveLayerIdx(ndwiIdx);
+                      onActiveViewChange("change_map");
+                    }}
+                    className={`rounded-md border px-2 py-0.5 text-[11px] ${
+                      activeLayerIdx === ndwiIdx
+                        ? "border-primary bg-primary/10 text-primary font-medium"
+                        : "border-border text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    NDWI delta
+                  </button>
+                )}
+              </div>
+            )}
+            {hasSpectral && st.hectares_available !== false && (
+              <div className="flex flex-wrap gap-2 text-[11px] text-foreground">
+                <span className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5">
+                  <span className="h-2 w-2 rounded-sm bg-red-500" />
+                  Veg loss: {String(st.vegetation_loss_hectares ?? 0)} ha
+                </span>
+                <span className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5">
+                  <span className="h-2 w-2 rounded-sm bg-emerald-500" />
+                  Veg gain: {String(st.vegetation_gain_hectares ?? 0)} ha
+                </span>
+                {"water_gain_hectares" in st && (
+                  <span className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5">
+                    <span className="h-2 w-2 rounded-sm bg-blue-500" />
+                    Water gain: {String(st.water_gain_hectares ?? 0)} ha
+                  </span>
+                )}
+                {"water_loss_hectares" in st && (
+                  <span className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5">
+                    <span className="h-2 w-2 rounded-sm bg-amber-500" />
+                    Water loss: {String(st.water_loss_hectares ?? 0)} ha
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

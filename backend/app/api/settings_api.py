@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 from backend.app.core.audit import write_audit_log
 from backend.app.core.database import get_db
 from backend.app.core.limiter import limiter
-from backend.app.core.security import get_optional_current_user, hash_api_key, require_api_key
+from backend.app.core.security import get_optional_current_user, hash_api_key, require_api_key, require_role
+from backend.app.services import cdse_client
 from backend.app.models.analysis import ApiKey, AppSetting, User
 from backend.app.schemas.analysis import (
     ApiKeyCreatedResponse,
@@ -140,6 +141,12 @@ async def get_integrations_status(refresh: bool = Query(False)):
         _INTEGRATION_CACHE["items"] = results
 
     return results
+
+
+@router.get("/integrations/cdse/status")
+def get_cdse_integration_status(_admin: User = Depends(require_role("admin"))):
+    """Admin-only OAuth2 token test for CDSE. Returns only {configured, ok, message}."""
+    return cdse_client.check_connection()
 
 
 @router.get("/keys", response_model=List[ApiKeyItem])
