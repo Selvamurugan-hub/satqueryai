@@ -93,9 +93,18 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
   }
 
   const confidencePct = analysis.confidence ? Math.round(analysis.confidence * 100) : null;
-  const changedPct = analysis.statistics?.total_change_percentage ?? analysis.statistics?.breakdown?.total_change_pct ?? null;
-  const vegPct = analysis.statistics?.estimated_vegetation_coverage_pct ?? analysis.statistics?.vegetation_pct ?? null;
-  const urbanPct = analysis.statistics?.sar_urban_double_bounce_pct ?? analysis.statistics?.urban_structures_pct ?? null;
+  const stats = analysis.statistics || {};
+  const changedPct = stats.total_change_percentage ?? stats.breakdown?.total_change_pct ?? null;
+  const changedHa = stats.vegetation_loss_hectares ?? stats.water_change_hectares ?? null;
+  const vegPct = stats.estimated_vegetation_coverage_pct ?? stats.vegetation_pct ?? null;
+  const vegHa = stats.vegetation_area_hectares ?? null;
+  const waterPct = stats.water_bodies_pct ?? stats.estimated_water_coverage_pct ?? null;
+  const waterHa = stats.water_area_hectares ?? null;
+  const targetHa = stats.target_area_hectares ?? null;
+  const targetPct = stats.total_coverage_pct ?? null;
+  const targetLabel = stats.target_class ? String(stats.target_class).replace(/_/g, " ") : "Target Area";
+  const qLower = (analysis.user_query || "").toLowerCase();
+  const isWaterQuery = /water|river|lake|flood|pond|paani|neeru|neru|jal/.test(qLower);
 
   return (
     <div className="flex flex-col rounded-xl border border-border bg-card overflow-hidden shadow-soft transition-all space-y-0">
@@ -199,25 +208,65 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
                   </span>
                   <div className="flex items-baseline space-x-1.5">
                     <span className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400">
-                      {changedPct}%
+                      {changedHa !== null ? `${changedHa} ha` : `${changedPct}%`}
                     </span>
-                    <span className="text-[10px] text-muted-foreground">Surface</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {changedHa !== null ? `${changedPct}%` : "Surface"}
+                    </span>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-border overflow-hidden mt-1">
                     <div className="h-full bg-amber-500 rounded-full" style={{ width: `${Math.min(100, changedPct)}%` }} />
+                  </div>
+                </div>
+              ) : targetHa !== null ? (
+                <div className="rounded-xl border border-border bg-secondary/40 p-3 space-y-1">
+                  <span className="text-[10px] font-mono uppercase text-muted-foreground flex items-center gap-1">
+                    <Layers className="h-3 w-3 text-primary" />
+                    {targetLabel}
+                  </span>
+                  <div className="flex items-baseline space-x-1.5">
+                    <span className="text-xl font-bold font-mono text-primary">
+                      {targetHa} ha
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {targetPct !== null ? `${targetPct}%` : ""}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-border overflow-hidden mt-1">
+                    <div className="h-full bg-primary rounded-full" style={{ width: `${Math.min(100, targetPct ?? 0)}%` }} />
+                  </div>
+                </div>
+              ) : isWaterQuery && waterHa !== null ? (
+                <div className="rounded-xl border border-border bg-secondary/40 p-3 space-y-1">
+                  <span className="text-[10px] font-mono uppercase text-muted-foreground flex items-center gap-1">
+                    <Sparkles className="h-3 w-3 text-cyan-500" />
+                    Water Area
+                  </span>
+                  <div className="flex items-baseline space-x-1.5">
+                    <span className="text-xl font-bold font-mono text-cyan-600 dark:text-cyan-400">
+                      {waterHa} ha
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {waterPct !== null ? `${waterPct}%` : ""}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-border overflow-hidden mt-1">
+                    <div className="h-full bg-cyan-500 rounded-full" style={{ width: `${Math.min(100, waterPct ?? 0)}%` }} />
                   </div>
                 </div>
               ) : vegPct !== null ? (
                 <div className="rounded-xl border border-border bg-secondary/40 p-3 space-y-1">
                   <span className="text-[10px] font-mono uppercase text-muted-foreground flex items-center gap-1">
                     <Sparkles className="h-3 w-3 text-primary" />
-                    Vegetation Index
+                    Vegetation Area
                   </span>
                   <div className="flex items-baseline space-x-1.5">
                     <span className="text-xl font-bold font-mono text-primary">
-                      {vegPct}%
+                      {vegHa !== null ? `${vegHa} ha` : `${vegPct}%`}
                     </span>
-                    <span className="text-[10px] text-muted-foreground">VARI Proxy</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {vegHa !== null ? `${vegPct}%` : "VARI Proxy"}
+                    </span>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-border overflow-hidden mt-1">
                     <div className="h-full bg-primary rounded-full" style={{ width: `${Math.min(100, vegPct)}%` }} />
