@@ -1,0 +1,270 @@
+{
+  "type": "FeatureCollection",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "EPSG:4326"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.229537,
+              13.576172
+            ],
+            [
+              80.262266,
+              13.576172
+            ],
+            [
+              80.262266,
+              13.620426
+            ],
+            [
+              80.229537,
+              13.620426
+            ],
+            [
+              80.229537,
+              13.576172
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "label": "Change Region #1",
+        "class": "Change Region #1",
+        "confidence": 0.79,
+        "area_ha": 756.62,
+        "analysis_id": "d1572fd8-3164-4edb-b9ce-66d5f0f17769"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.261988,
+              13.559668
+            ],
+            [
+              80.269962,
+              13.559668
+            ],
+            [
+              80.269962,
+              13.620426
+            ],
+            [
+              80.261988,
+              13.620426
+            ],
+            [
+              80.261988,
+              13.559668
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "label": "Change Region #2",
+        "class": "Change Region #2",
+        "confidence": 0.72,
+        "area_ha": 193.61,
+        "analysis_id": "d1572fd8-3164-4edb-b9ce-66d5f0f17769"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.281922,
+              13.582067
+            ],
+            [
+              80.290267,
+              13.582067
+            ],
+            [
+              80.290267,
+              13.620426
+            ],
+            [
+              80.281922,
+              13.620426
+            ],
+            [
+              80.281922,
+              13.582067
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "label": "Change Region #3",
+        "class": "Change Region #3",
+        "confidence": 0.72,
+        "area_ha": 133.83,
+        "analysis_id": "d1572fd8-3164-4edb-b9ce-66d5f0f17769"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.229537,
+              13.59703
+            ],
+            [
+              80.232319,
+              13.59703
+            ],
+            [
+              80.232319,
+              13.599478
+            ],
+            [
+              80.229537,
+              13.599478
+            ],
+            [
+              80.229537,
+              13.59703
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "label": "Change Region #4",
+        "class": "Change Region #4",
+        "confidence": 0.7,
+        "area_ha": 3.6,
+        "analysis_id": "d1572fd8-3164-4edb-b9ce-66d5f0f17769"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.261988,
+              13.572454
+            ],
+            [
+              80.265326,
+              13.572454
+            ],
+            [
+              80.265326,
+              13.58651
+            ],
+            [
+              80.261988,
+              13.58651
+            ],
+            [
+              80.261988,
+              13.572454
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "label": "Change Region #5",
+        "class": "Change Region #5",
+        "confidence": 0.7,
+        "area_ha": 20.15,
+        "analysis_id": "d1572fd8-3164-4edb-b9ce-66d5f0f17769"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.256147,
+              13.575356
+            ],
+            [
+              80.258465,
+              13.575356
+            ],
+            [
+              80.258465,
+              13.578712
+            ],
+            [
+              80.256147,
+              13.578712
+            ],
+            [
+              80.256147,
+              13.575356
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "label": "Change Region #6",
+        "class": "Change Region #6",
+        "confidence": 0.7,
+        "area_ha": 2.41,
+        "analysis_id": "d1572fd8-3164-4edb-b9ce-66d5f0f17769"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.250584,
+              13.569553
+            ],
+            [
+              80.259114,
+              13.569553
+            ],
+            [
+              80.259114,
+              13.576263
+            ],
+            [
+              80.250584,
+              13.576263
+            ],
+            [
+              80.250584,
+              13.569553
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "label": "Change Region #7",
+        "class": "Change Region #7",
+        "confidence": 0.7,
+        "area_ha": 34.02,
+        "analysis_id": "d1572fd8-3164-4edb-b9ce-66d5f0f17769"
+      }
+    }
+  ]
+}
