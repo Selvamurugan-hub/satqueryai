@@ -1,15 +1,48 @@
 import os
 import uuid
 import re
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 from pathlib import Path
 import numpy as np
 import cv2
+import rasterio
 
 from backend.app.core.config import settings
 from backend.app.analysis.base import AnalysisTool, tool_registry
-from backend.app.analysis.vqa import NDWI_WATER_THRESHOLD, NDVI_VEG_THRESHOLD, _read_s2_spectral_masks, detect_rgb_water_mask
+from backend.app.analysis.vqa import (
+    NDWI_WATER_THRESHOLD,
+    NDVI_VEG_THRESHOLD,
+    SCL_CLOUD_SHADOW_CLASSES,
+    _read_s2_spectral_masks,
+    detect_rgb_water_mask,
+)
 from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
+
+
+def _box_iou(a: List[int], b: List[int]) -> float:
+    ax1, ay1, ax2, ay2 = a
+    bx1, by1, bx2, by2 = b
+    ix1, iy1 = max(ax1, bx1), max(ay1, by1)
+    ix2, iy2 = min(ax2, bx2), min(ay2, by2)
+    iw, ih = max(0, ix2 - ix1), max(0, iy2 - iy1)
+    inter = iw * ih
+    if inter <= 0:
+        return 0.0
+    area_a = max(1, (ax2 - ax1) * (ay2 - ay1))
+    area_b = max(1, (bx2 - bx1) * (by2 - by1))
+    return inter / float(area_a + area_b - inter)
+
+
+def _nms_boxes(boxes: List[Dict[str, Any]], iou_thresh: float = 0.5, max_keep: int = 20) -> List[Dict[str, Any]]:
+    ordered = sorted(boxes, key=lambda b: b.get("area_pixels") or 0, reverse=True)
+    kept: List[Dict[str, Any]] = []
+    for cand in ordered:
+        if any(_box_iou(cand["box"], prev["box"]) > iou_thresh for prev in kept):
+            continue
+        kept.append(cand)
+        if len(kept) >= max_keep:
+            break
+    return kept
 
 class ObjectLocalizationAnalyzer(AnalysisTool):
     name = "ObjectLocalizationAnalyzer"
@@ -59,25 +92,122 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         r, g, b = rgb[:, :, 0].astype(float), rgb[:, :, 1].astype(float), rgb[:, :, 2].astype(float)
         used_raster_mask = False
 
+        high_built_fraction_warning = False
+
         if target_class == "buildings":
             color_tag = [239, 68, 68]  # Red for buildings
-            method_used = "edge and brightness heuristic"
-            # High edge gradient + distinct brightness/saturation contrast
-            edges = cv2.Canny(gray, 60, 160)
-            kernel_rect = cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))
-            closed_edges = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, kernel_rect)
-            # High reflectance or moderate contrast
-            bright_struct = (gray > 120) | (np.abs(r - b) > 20)
-            mask = ((closed_edges > 0) & bright_struct).astype(np.uint8) * 255
-            mask = cv2.morphologyEx(mask, cv2.MORPH_DILATE, np.ones((3, 3), np.uint8))
-            if s2 is not None:
-                excl = s2["water_mask"] | s2["scl_excluded_mask"]
-                excl_u8 = excl.astype(np.uint8)
-                if excl_u8.shape[:2] != (h, w):
-                    excl_u8 = cv2.resize(excl_u8, (w, h), interpolation=cv2.INTER_NEAREST)
-                mask[excl_u8 > 0] = 0
-                method_used = "edge and brightness heuristic (excluding NDWI water and SCL cloud/shadow)"
+            # Supporting local edge density (never the sole rule)
+            edges = cv2.Canny(gray, 50, 150)
+            local_edge_density = cv2.blur((edges > 0).astype(np.float32), (15, 15))
+
+            has_swir = bool(
+                raster_path
+                and os.path.exists(raster_path)
+                and band_names
+                and any(b in [str(x).lower() for x in band_names] for b in ("swir16", "swir22"))
+                and all(b in [str(x).lower() for x in band_names] for b in ("nir", "red", "green", "blue"))
+            )
+
+            if has_swir:
+                names = [str(x).lower() for x in band_names]
+                with rasterio.open(str(raster_path)) as src:
+                    arr = src.read().astype(np.float32)
+                    nodata = src.nodata
+                blue_b = arr[names.index("blue")]
+                green_b = arr[names.index("green")]
+                red_b = arr[names.index("red")]
+                nir_b = arr[names.index("nir")]
+                swir_name = "swir16" if "swir16" in names else "swir22"
+                swir_b = arr[names.index(swir_name)]
+
+                valid_b = np.isfinite(nir_b) & np.isfinite(red_b) & np.isfinite(swir_b) & np.isfinite(green_b) & np.isfinite(blue_b)
+                if nodata is not None:
+                    valid_b &= (nir_b != nodata) & (red_b != nodata) & (swir_b != nodata)
+                if "scl" in names:
+                    scl_b = arr[names.index("scl")].astype(np.int32)
+                    valid_b &= (scl_b > 0) & (~np.isin(scl_b, SCL_CLOUD_SHADOW_CLASSES))
+
+                ndbi = np.zeros_like(nir_b, dtype=np.float32)
+                ndvi = np.zeros_like(nir_b, dtype=np.float32)
+                ndwi = np.zeros_like(nir_b, dtype=np.float32)
+                bsi = np.zeros_like(nir_b, dtype=np.float32)
+
+                d_ndbi = swir_b + nir_b
+                d_ndvi = nir_b + red_b
+                d_ndwi = green_b + nir_b
+                d_bsi = (swir_b + red_b) + (nir_b + blue_b)
+
+                m1 = valid_b & (d_ndbi > 0)
+                ndbi[m1] = (swir_b[m1] - nir_b[m1]) / (d_ndbi[m1] + 1e-6)
+                m2 = valid_b & (d_ndvi > 0)
+                ndvi[m2] = (nir_b[m2] - red_b[m2]) / (d_ndvi[m2] + 1e-6)
+                m3 = valid_b & (d_ndwi > 0)
+                ndwi[m3] = (green_b[m3] - nir_b[m3]) / (d_ndwi[m3] + 1e-6)
+                m4 = valid_b & (d_bsi > 0)
+                bsi[m4] = ((swir_b[m4] + red_b[m4]) - (nir_b[m4] + blue_b[m4])) / (d_bsi[m4] + 1e-6)
+
+                # Resize edge density to raster shape if needed
+                ed_r = local_edge_density
+                if ed_r.shape[:2] != nir_b.shape[:2]:
+                    ed_r = cv2.resize(ed_r, (nir_b.shape[1], nir_b.shape[0]), interpolation=cv2.INTER_LINEAR)
+
+                # Progressive filtering with sanity guard (>35% -> stricter thresholds)
+                built_r = (
+                    valid_b
+                    & (ndbi > 0.0)
+                    & (ndvi < 0.2)
+                    & (ndwi < 0.0)
+                    & ((ndbi - NDVI_VEG_THRESHOLD * 0.0 - ndvi) > 0.05)
+                    & (bsi < 0.18)
+                    & (ed_r >= 0.03)
+                )
+                if float(np.mean(built_r)) > 0.35:
+                    high_built_fraction_warning = True
+                    built_r = (
+                        valid_b
+                        & (ndbi > 0.08)
+                        & (ndvi < 0.15)
+                        & (ndwi < 0.0)
+                        & ((ndbi - ndvi) > 0.15)
+                        & (bsi < 0.12)
+                        & (ed_r >= 0.06)
+                    )
+
+                mask = (built_r.astype(np.uint8)) * 255
+                if mask.shape[:2] != (h, w):
+                    mask = cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
+                method_used = "NDBI/NDVI spectral index on Sentinel-2 bands (indicative, not building-footprint accuracy)"
                 used_raster_mask = True
+            else:
+                # RGB fallback (or S2 without SWIR): edge density + low veg index (VARI/ExG) + exclude reddish bare soil
+                vari = (g - r) / (g + r - b + 1e-6)
+                exg = 2.0 * g - r - b
+                hsv_img = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+                reddish_soil = (r > g * 1.1) & (g > b * 1.1) & (hsv_img[:, :, 0] < 25)
+                built_rgb = (local_edge_density >= 0.06) & (vari < 0.08) & (exg <= 20.0) & (~reddish_soil)
+                if s2 is not None:
+                    excl = s2["water_mask"] | s2["scl_excluded_mask"]
+                    if s2["veg_mask"] is not None:
+                        excl = excl | s2["veg_mask"]
+                    excl_u8 = excl.astype(np.uint8)
+                    if excl_u8.shape[:2] != (h, w):
+                        excl_u8 = cv2.resize(excl_u8, (w, h), interpolation=cv2.INTER_NEAREST)
+                    built_rgb = built_rgb & (excl_u8 == 0)
+                if float(np.mean(built_rgb)) > 0.35:
+                    high_built_fraction_warning = True
+                    built_rgb = built_rgb & (local_edge_density >= 0.12)
+                mask = (built_rgb.astype(np.uint8)) * 255
+                method_used = "RGB edge-density and low-vegetation heuristic (indicative only, no SWIR band)"
+
+            # Cleanup: morphological opening + remove tiny components (<0.01% of scene)
+            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+            min_comp_px = max(40, int(total_pixels * 0.0001))
+            n_cc, cc_lbl, cc_st, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+            cleaned_b = np.zeros((h, w), dtype=np.uint8)
+            for lbl_i in range(1, n_cc):
+                if cc_st[lbl_i, cv2.CC_STAT_AREA] >= min_comp_px:
+                    cleaned_b[cc_lbl == lbl_i] = 255
+            mask = cleaned_b
 
         elif target_class == "water_bodies":
             color_tag = [59, 130, 246]  # Blue
@@ -129,49 +259,48 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
             edges = cv2.Canny(gray, 50, 150)
             mask = cv2.dilate(edges, np.ones((5, 5), np.uint8))
 
-        # 3. Extract Contours and Form Bounding Boxes
+        # 3. Extract Contours and Form Bounding Boxes (skip >5% merged blobs, apply IoU>0.5 NMS, top 20)
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        
-        min_box_area = max(40, int(total_pixels * 0.0003))
-        max_box_area = int(total_pixels * 0.70)
-        
-        bounding_boxes = []
+
+        min_box_area = max(40, int(total_pixels * 0.0001))
+        max_box_area = int(total_pixels * 0.05) if target_class == "buildings" else int(total_pixels * 0.70)
+
+        raw_boxes = []
         annotated_img = rgb.copy()
-        
-        box_idx = 0
+
         for cnt in contours:
             area = cv2.contourArea(cnt)
-            if min_box_area <= area <= max_box_area:
-                box_idx += 1
-                x, y, bw, bh = cv2.boundingRect(cnt)
-                
-                # Box confidence derived from contrast and contour regularity
+            x, y, bw, bh = cv2.boundingRect(cnt)
+            box_area = bw * bh
+            if area >= min_box_area and box_area <= max_box_area:
                 peri = cv2.arcLength(cnt, True)
                 circularity = (4 * np.pi * area) / (peri * peri + 1e-6)
-                box_conf = round(min(0.96, max(0.65, 0.70 + float(circularity) * 0.15)), 2)
+                cap = 0.70 if used_raster_mask else 0.60
+                box_conf = round(min(cap, max(0.45, 0.50 + float(circularity) * 0.15)), 2)
 
-                bounding_boxes.append({
-                    "label": f"{target_class.replace('_', ' ').capitalize()} #{box_idx}",
+                raw_boxes.append({
+                    "label": f"{target_class.replace('_', ' ').capitalize()}",
                     "confidence": box_conf,
                     "box": [int(x), int(y), int(x + bw), int(y + bh)],
                     "area_pixels": int(area)
                 })
 
-                # Draw bounding box and label on annotated image
-                cv2.rectangle(annotated_img, (x, y), (x + bw, y + bh), color_tag, 2)
-                cv2.putText(
-                    annotated_img,
-                    f"{target_class[:4].upper()} {box_conf}",
-                    (x, max(12, y - 4)),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.4,
-                    color_tag,
-                    1,
-                    cv2.LINE_AA
-                )
+        bounding_boxes = _nms_boxes(raw_boxes, iou_thresh=0.5, max_keep=20)
+        for idx, b_item in enumerate(bounding_boxes, start=1):
+            b_item["label"] = f"{b_item['label']} #{idx}"
+            x1, y1, x2, y2 = b_item["box"]
+            cv2.rectangle(annotated_img, (x1, y1), (x2, y2), color_tag, 2)
+            cv2.putText(
+                annotated_img,
+                f"{target_class[:4].upper()} {b_item['confidence']}",
+                (x1, max(12, y1 - 4)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.4,
+                color_tag,
+                1,
+                cv2.LINE_AA
+            )
 
-        # Sort bounding boxes by area descending
-        bounding_boxes.sort(key=lambda b: b["area_pixels"] or 0, reverse=True)
         detected_count = len(bounding_boxes)
         total_target_pixels = int(np.sum(mask > 0))
         target_coverage_pct = round(float((total_target_pixels / total_pixels) * 100), 2)
@@ -179,9 +308,11 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         target_area_ha = pixels_to_hectares(total_target_pixels, pixel_area_m2)
         total_area_ha = pixels_to_hectares(total_pixels, pixel_area_m2)
 
-        # If water_bodies coverage is below 1%, clear boxes & overlays and report no water
+        # If water_bodies or buildings coverage is below 1%, clear boxes & overlays and report none detected
         no_water_found = (target_class == "water_bodies" and target_coverage_pct < 1.0)
-        if no_water_found:
+        no_built_found = (target_class == "buildings" and not used_raster_mask and target_coverage_pct < 1.0)
+        no_target_found = no_water_found or no_built_found
+        if no_target_found:
             bounding_boxes = []
             detected_count = 0
             target_area_ha = 0.0
@@ -189,7 +320,7 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
 
         # 4. Generate Visual Evidences (skip overlay highlighting when nothing detected)
         visual_evidences = []
-        if not no_water_found and (detected_count > 0 or target_coverage_pct >= 1.0):
+        if not no_target_found and (detected_count > 0 or target_coverage_pct >= 1.0):
             out_id = str(uuid.uuid4())[:8]
 
             # Evidence A: Annotated Bounding Box Visualizer
@@ -227,6 +358,12 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
                 "No significant water bodies detected (0 ha, 0 regions).",
             ]
             nl_answer = "No significant water bodies detected in this image (0.0 ha, 0 regions)."
+        elif no_built_found:
+            findings = [
+                f"Grounding query target: 'buildings' via {method_used}.",
+                "No significant built-up area detected (0 ha, 0 regions).",
+            ]
+            nl_answer = "No significant built-up area detected in this image (0.0 ha, 0 regions)."
         else:
             findings = [
                 f"Grounding query target: '{target_class.replace('_', ' ')}' via {method_used}.",
@@ -241,6 +378,8 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
                 f"{target_area_ha} hectares ({target_coverage_pct}% of the {total_area_ha} ha scene). "
                 f"Spatial bounding boxes and segmentation contours have been projected onto the visual evidence canvas."
             )
+            if high_built_fraction_warning:
+                nl_answer += " Note: high built-up fraction, verify visually."
 
         stats = {
             "target_class": target_class,
@@ -254,7 +393,9 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         }
 
         if used_raster_mask:
-            confidence = 0.86 if detected_count > 0 else 0.75
+            confidence = 0.70 if (target_class == "buildings" and detected_count > 0) else (0.86 if detected_count > 0 else 0.75)
+            if target_class == "buildings":
+                confidence = min(confidence, 0.70)
             confidence_label = f"Baseline Metric ({method_used})"
             confidence_rationale = (
                 f"Computed using {method_used} and contour extraction for target class '{target_class}' (baseline, not a trained neural detector)."
