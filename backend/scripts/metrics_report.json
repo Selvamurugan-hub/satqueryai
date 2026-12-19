@@ -58,7 +58,7 @@
       },
       {
         "query": "Identify water bodies in the uploaded satellite image.",
-        "predicted": "SINGLE_IMAGE_ANALYSIS",
+        "predicted": "OBJECT_LOCALIZATION",
         "expected": [
           "OBJECT_LOCALIZATION",
           "SINGLE_IMAGE_ANALYSIS"
