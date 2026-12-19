@@ -379,6 +379,15 @@ export function SwipeCanvas({
 
             {renderRegionBoxes()}
 
+            {analysisResult && evidences.length === 0 && regions.length === 0 && (
+              <div
+                role="status"
+                className="pointer-events-none absolute top-11 left-1/2 -translate-x-1/2 z-20 rounded-full border border-border bg-card/95 px-3 py-1 text-[11px] font-medium text-foreground shadow-sm"
+              >
+                No regions detected
+              </div>
+            )}
+
             {/* Vertical white divider + round handle */}
             <div
               role="slider"
@@ -431,10 +440,19 @@ export function SwipeCanvas({
               />
             ) : (
               <div className="relative z-10 flex h-full items-center justify-center p-4 text-center text-[12px] text-slate-300">
-                Run a query to generate a change overlay mask.
+                {analysisResult ? "No regions detected" : "Run a query to generate a change overlay mask."}
               </div>
             )}
             {renderRegionBoxes()}
+
+            {analysisResult && evidences.length === 0 && regions.length === 0 && (
+              <div
+                role="status"
+                className="pointer-events-none absolute top-11 left-1/2 -translate-x-1/2 z-20 rounded-full border border-border bg-card/95 px-3 py-1 text-[11px] font-medium text-foreground shadow-sm"
+              >
+                No regions detected
+              </div>
+            )}
           </div>
         ) : activeView === "side_by_side" ? (
           <div

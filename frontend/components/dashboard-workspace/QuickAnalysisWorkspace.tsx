@@ -53,7 +53,7 @@ export function QuickAnalysisWorkspace({ onAnalysisComplete }: QuickAnalysisWork
   const [isDragOverPanel, setIsDragOverPanel] = useState<boolean>(false);
 
   const [activeView, setActiveView] = useState<CanvasViewMode>("swipe");
-  const [overlayOpacity, setOverlayOpacity] = useState<number>(85);
+  const [overlayOpacity, setOverlayOpacity] = useState<number>(50);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResponse | null>(null);
   const [showBoxes, setShowBoxes] = useState<boolean>(true);
 
