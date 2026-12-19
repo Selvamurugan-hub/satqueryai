@@ -32,6 +32,7 @@ def test_classifier_handles_typos_and_transliteration():
     assert TaskClassifier.classify("neeru entha undi ee photo lo?", has_primary=True, has_secondary=False) == "VISUAL_QUESTION_ANSWERING"
     assert TaskClassifier.classify("paani kitna hai is image mein?", has_primary=True, has_secondary=False) == "VISUAL_QUESTION_ANSWERING"
     assert TaskClassifier.classify("paani kitna hai", has_primary=True, has_secondary=False) == "VISUAL_QUESTION_ANSWERING"
+    assert TaskClassifier.classify("Identify water bodies", has_primary=True, has_secondary=False) == "OBJECT_LOCALIZATION"
 
 
 def test_agent_controller_returns_refusal_message(tmp_path: Path):

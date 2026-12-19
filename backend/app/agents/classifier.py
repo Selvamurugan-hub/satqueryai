@@ -90,26 +90,37 @@ class TaskClassifier:
             if has_secondary or any(w in q for w in ["change", "differ", "before and after"]):
                 return "CHANGE_DETECTION"
 
-        # Check for Object Localization / Grounding (includes common typos & transliterations)
+        # Check for Object Localization / Grounding (includes 'identify' and common typos & transliterations)
         has_loc_verb = any(w in q for w in [
-            "where", "wher", "localize", "detect", "bounding box", "find ", "highlight", "outline", "delineate", "segment", "locate", "box"
+            "where", "wher", "localize", "detect", "bounding box", "find ", "identify", "highlight", "outline", "delineate", "segment", "locate", "box"
         ])
         has_loc_target = any(w in q for w in [
-            "building", "bilding", "builing", "imarat", "structure", "water", "river", "lake", "road", "field", "ship", "vegetation", "forest", "crop", "khet", "panta", "chettu"
+            "building", "bilding", "builing", "imarat", "structure", "water", "river", "lake", "pond", "flood", "road", "field", "ship", "vegetation", "forest", "crop", "khet", "panta", "chettu"
         ])
         if has_loc_verb and has_loc_target:
             return "OBJECT_LOCALIZATION"
 
-        # Check for Visual Question Answering (questions starting with is/are/how/does/what or ending with ?, plus transliterated water/veg/building questions)
+        # Explicit spectral / profiling keywords -> SingleImageAnalyzer
+        has_explicit_index_or_profile = any(w in q for w in [
+            "histogram", "spectral", "statistics", "band", "reflectance", "ndvi", "ndwi", "ndbi",
+            "vari", "brightness", "contrast", "edge", "metadata", "profile", "overview", "analyze"
+        ])
+        if has_explicit_index_or_profile:
+            return "SINGLE_IMAGE_ANALYSIS"
+
+        # Route water-class queries (without explicit index/profiling request) to VQA / Localization, never SingleImageAnalyzer
+        has_water_term = any(w in q for w in ["water", "river", "lake", "pond", "flood"]) or bool(
+            set(re.findall(r"[a-z]+", q)).intersection({"paani", "pani", "neeru", "neru", "jal"})
+        )
+        if has_water_term:
+            return "VISUAL_QUESTION_ANSWERING"
+
+        # Check for Visual Question Answering (questions starting with is/are/how/does/what or ending with ?, plus transliterated terms)
         if q.endswith("?") or any(q.startswith(w) for w in ["is ", "are ", "how ", "what ", "does ", "can ", "do ", "why ", "which "]):
             return "VISUAL_QUESTION_ANSWERING"
 
         if TaskClassifier._has_word_keyword(q):
             return "VISUAL_QUESTION_ANSWERING"
-
-        # Check for spectral / single image analysis keywords
-        if any(w in q for w in ["histogram", "spectral", "statistics", "band", "reflectance", "ndvi", "vari", "brightness", "contrast", "edge", "metadata", "profile", "overview", "analyze"]):
-            return "SINGLE_IMAGE_ANALYSIS"
 
         # Default fallback
         return "SINGLE_IMAGE_ANALYSIS" if has_primary else "GENERAL_IMAGE_ANALYSIS"
