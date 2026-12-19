@@ -72,7 +72,9 @@ export default function LoginPage() {
           startedAt: Date.now(),
         })
       );
-      router.push("/otp");
+      setTimeout(() => {
+        router.push("/otp");
+      }, 1200);
     } catch (err: any) {
       setError(err.message || "Invalid username or password.");
       setIsSubmitting(false);
