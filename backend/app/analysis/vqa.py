@@ -64,7 +64,7 @@ def detect_rgb_water_mask(rgb: np.ndarray) -> np.ndarray:
         & (hue <= 130)
         & (sat >= 12)
         & (sat <= 110)
-        & (vari < 0.08)
+        & (vari < 0.22)
         & (b >= r * 0.85)
     ).astype(np.uint8) * 255
     turbid_raw = cv2.morphologyEx(turbid_raw, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
