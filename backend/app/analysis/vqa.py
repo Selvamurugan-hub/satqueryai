@@ -1,14 +1,105 @@
 import os
 import uuid
 import re
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 from pathlib import Path
 import numpy as np
 import cv2
+import rasterio
 
 from backend.app.core.config import settings
 from backend.app.analysis.base import AnalysisTool, tool_registry
 from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
+
+SCL_CLOUD_SHADOW_CLASSES = [3, 8, 9, 10]
+NDWI_WATER_THRESHOLD = 0.05  # Matches backend/scripts/eval_metrics.py
+NDVI_VEG_THRESHOLD = 0.2
+
+
+def _read_s2_spectral_masks(
+    raster_path: Optional[str],
+    band_names: Optional[List[str]],
+) -> Optional[Dict[str, Any]]:
+    """
+    Read real Sentinel-2 bands via rasterio, mask SCL cloud/shadow classes {3,8,9,10},
+    and compute NDWI (water > 0.05), NDVI (vegetation > 0.2), and optional NDBI (built-up > 0.0) masks.
+    Returns None if raster_path is missing or lacks required bands.
+    """
+    if not raster_path or not os.path.exists(raster_path):
+        return None
+    try:
+        with rasterio.open(str(raster_path)) as src:
+            arr = src.read().astype(np.float32)
+            nodata = src.nodata
+    except Exception:
+        return None
+
+    names = [str(n).lower() for n in (band_names or [])]
+    if not names and arr.shape[0] >= 5:
+        names = ["blue", "green", "red", "nir", "scl"]
+    if len(names) < arr.shape[0]:
+        return None
+    if "green" not in names or "nir" not in names:
+        return None
+
+    green = arr[names.index("green")]
+    nir = arr[names.index("nir")]
+    r_h, r_w = green.shape
+    total_px = r_h * r_w
+
+    base_valid = np.isfinite(green) & np.isfinite(nir)
+    if nodata is not None:
+        base_valid &= (green != nodata) & (nir != nodata)
+
+    cloud_masked_pct = 0.0
+    if "scl" in names:
+        scl = arr[names.index("scl")].astype(np.int32)
+        cloud_or_shadow = np.isin(scl, SCL_CLOUD_SHADOW_CLASSES)
+        cloud_masked_pct = round(float(np.mean(cloud_or_shadow) * 100.0), 2)
+        base_valid &= (scl > 0) & (~cloud_or_shadow)
+
+    valid_w = base_valid & ((green + nir) > 0)
+    ndwi = np.zeros((r_h, r_w), dtype=np.float32)
+    ndwi[valid_w] = (green[valid_w] - nir[valid_w]) / (green[valid_w] + nir[valid_w] + 1e-6)
+    water_mask = valid_w & (ndwi > NDWI_WATER_THRESHOLD)
+
+    veg_mask = None
+    mean_ndvi = None
+    if "red" in names:
+        red = arr[names.index("red")]
+        valid_v = base_valid & np.isfinite(red) & ((nir + red) > 0)
+        if nodata is not None:
+            valid_v &= (red != nodata)
+        ndvi = np.zeros((r_h, r_w), dtype=np.float32)
+        ndvi[valid_v] = (nir[valid_v] - red[valid_v]) / (nir[valid_v] + red[valid_v] + 1e-6)
+        veg_mask = valid_v & (ndvi > NDVI_VEG_THRESHOLD)
+        mean_ndvi = round(float(np.mean(ndvi[valid_v])) if np.any(valid_v) else 0.0, 4)
+
+    built_mask = None
+    mean_ndbi = None
+    swir_name = "swir16" if "swir16" in names else ("swir22" if "swir22" in names else None)
+    if swir_name is not None:
+        swir = arr[names.index(swir_name)]
+        valid_b = base_valid & np.isfinite(swir) & ((swir + nir) > 0)
+        if nodata is not None:
+            valid_b &= (swir != nodata)
+        ndbi = np.zeros((r_h, r_w), dtype=np.float32)
+        ndbi[valid_b] = (swir[valid_b] - nir[valid_b]) / (swir[valid_b] + nir[valid_b] + 1e-6)
+        built_mask = valid_b & (ndbi > 0.0)
+        mean_ndbi = round(float(np.mean(ndbi[valid_b])) if np.any(valid_b) else 0.0, 4)
+
+    return {
+        "water_mask": water_mask,
+        "veg_mask": veg_mask,
+        "built_mask": built_mask,
+        "mean_ndwi": round(float(np.mean(ndwi[valid_w])) if np.any(valid_w) else 0.0, 4),
+        "mean_ndvi": mean_ndvi,
+        "mean_ndbi": mean_ndbi,
+        "cloud_masked_pct": cloud_masked_pct,
+        "valid_pixels": int(np.sum(base_valid)),
+        "total_pixels": total_px,
+        "shape": (r_h, r_w),
+    }
 
 class VQAAnalyzer(AnalysisTool):
     name = "VQAAnalyzer"
@@ -38,69 +129,130 @@ class VQAAnalyzer(AnalysisTool):
         g = rgb[:, :, 1].astype(float)
         b = rgb[:, :, 2].astype(float)
 
-        # 1. Feature Metrics Extraction
-        # Vegetation
+        # 1. Feature Metrics Extraction (prefer real Sentinel-2 GeoTIFF bands via rasterio)
+        raster_path = inputs.get("raster_path")
+        band_names = inputs.get("band_names")
+        s2 = _read_s2_spectral_masks(raster_path, band_names)
+        pixel_area_m2 = get_pixel_area_m2(raster_path, inputs.get("gsd_m"))
+        using_raster = s2 is not None
+
+        # RGB fallback metrics (always computed for bare soil & fallback classes)
         denom_vari = g + r - b
         denom_vari[denom_vari == 0] = 1e-6
         vari = (g - r) / denom_vari
-        veg_mask = (vari > 0.08)
-        veg_pct = round(float((np.sum(veg_mask) / total_pixels) * 100), 2)
-
-        # Water
-        water_mask = (b > (r * 1.05)) & (r < 90) & (g < 110) & (gray < 100)
-        water_pct = round(float((np.sum(water_mask) / total_pixels) * 100), 2)
-
-        # Urban / Structural (High edge + high contrast)
         edges = cv2.Canny(gray, 50, 150)
         edge_pct = round(float((np.sum(edges > 0) / total_pixels) * 100), 2)
-        bright_built_mask = (gray > 130) & (np.abs(r - b) > 15)
-        urban_pct = round(float((np.sum(bright_built_mask) / total_pixels) * 100), 2)
-
-        # Bare soil / dry ground
         soil_mask = (r > g) & (g > b) & (gray > 100)
         soil_pct = round(float((np.sum(soil_mask) / total_pixels) * 100), 2)
 
-        pixel_area_m2 = get_pixel_area_m2(inputs.get("raster_path"), inputs.get("gsd_m"))
-        veg_ha = pixels_to_hectares(int(np.sum(veg_mask)), pixel_area_m2)
-        water_ha = pixels_to_hectares(int(np.sum(water_mask)), pixel_area_m2)
-        urban_ha = pixels_to_hectares(int(np.sum(bright_built_mask)), pixel_area_m2)
-        total_ha = pixels_to_hectares(total_pixels, pixel_area_m2)
+        def _resize_mask_to_preview(m: np.ndarray) -> np.ndarray:
+            m_u8 = m.astype(np.uint8)
+            if m_u8.shape[:2] != (h, w):
+                m_u8 = cv2.resize(m_u8, (w, h), interpolation=cv2.INTER_NEAREST)
+            return m_u8.astype(bool)
+
+        water_method = "RGB blue-dominance heuristic"
+        veg_method = "RGB VARI heuristic"
+        built_method = "edge and brightness heuristic"
+        denom_px = total_pixels
+
+        if using_raster:
+            denom_px = max(s2["valid_pixels"], 1)
+            total_ha = pixels_to_hectares(s2["total_pixels"], pixel_area_m2)
+
+            water_mask_r = s2["water_mask"]
+            water_ha = pixels_to_hectares(int(np.sum(water_mask_r)), pixel_area_m2)
+            water_pct = round(float((np.sum(water_mask_r) / denom_px) * 100), 2)
+            water_mask = _resize_mask_to_preview(water_mask_r)
+            water_method = f"NDWI > {NDWI_WATER_THRESHOLD} (Sentinel-2 rasterio, SCL-masked)"
+
+            if s2["veg_mask"] is not None:
+                veg_mask_r = s2["veg_mask"]
+                veg_ha = pixels_to_hectares(int(np.sum(veg_mask_r)), pixel_area_m2)
+                veg_pct = round(float((np.sum(veg_mask_r) / denom_px) * 100), 2)
+                veg_mask = _resize_mask_to_preview(veg_mask_r)
+                veg_method = f"NDVI > {NDVI_VEG_THRESHOLD} (Sentinel-2 rasterio, SCL-masked)"
+            else:
+                veg_mask = (vari > 0.08)
+                veg_ha = pixels_to_hectares(int(np.sum(veg_mask)), pixel_area_m2)
+                veg_pct = round(float((np.sum(veg_mask) / total_pixels) * 100), 2)
+
+            if s2["built_mask"] is not None:
+                built_mask_r = s2["built_mask"]
+                urban_ha = pixels_to_hectares(int(np.sum(built_mask_r)), pixel_area_m2)
+                urban_pct = round(float((np.sum(built_mask_r) / denom_px) * 100), 2)
+                bright_built_mask = _resize_mask_to_preview(built_mask_r)
+                built_method = "NDBI > 0.0 (Sentinel-2 rasterio, SCL-masked)"
+            else:
+                bright_built_mask = (gray > 130) & (np.abs(r - b) > 15)
+                urban_ha = pixels_to_hectares(int(np.sum(bright_built_mask)), pixel_area_m2)
+                urban_pct = round(float((np.sum(bright_built_mask) / total_pixels) * 100), 2)
+        else:
+            veg_mask = (vari > 0.08)
+            veg_pct = round(float((np.sum(veg_mask) / total_pixels) * 100), 2)
+            water_mask = (b > (r * 1.05)) & (r < 90) & (g < 110) & (gray < 100)
+            water_pct = round(float((np.sum(water_mask) / total_pixels) * 100), 2)
+            bright_built_mask = (gray > 130) & (np.abs(r - b) > 15)
+            urban_pct = round(float((np.sum(bright_built_mask) / total_pixels) * 100), 2)
+
+            veg_ha = pixels_to_hectares(int(np.sum(veg_mask)), pixel_area_m2)
+            water_ha = pixels_to_hectares(int(np.sum(water_mask)), pixel_area_m2)
+            urban_ha = pixels_to_hectares(int(np.sum(bright_built_mask)), pixel_area_m2)
+            total_ha = pixels_to_hectares(total_pixels, pixel_area_m2)
 
         # 2. Query Reasoning & Answering Logic
         q_lower = user_query.lower()
-        
+
         answer = ""
         findings = []
         confidence = 0.85
-        confidence_label = "High Confidence (Empirical Spectral & Texture Analysis)"
+        confidence_label = f"Baseline Metric ({'Sentinel-2 spectral threshold' if using_raster else 'RGB heuristic'})"
         focus_mask = np.zeros((h, w), dtype=np.uint8)
+        tools_invoked = ["SpatialQueryParser", "VQA_ReasoningEngine", "AttentionEvidenceVisualizer"]
+        if using_raster:
+            tools_invoked.insert(0, "GeoTIFF_RasterReader")
 
-        if any(w_word in q_lower for w_word in ["water", "river", "lake", "ocean", "sea", "flood", "pond"]):
+        if any(w_word in q_lower for w_word in ["water", "river", "lake", "ocean", "sea", "flood", "pond", "paani", "neeru", "neru", "jal"]):
             if water_pct > 2.0:
-                answer = f"Yes, distinct water bodies are visible in this scene, covering approximately {water_ha} hectares ({water_pct}% of the {total_ha} ha analyzed area)."
-                findings.append(f"Identified open water signature across {water_ha} ha ({water_pct}% of surface pixels).")
-                confidence = 0.89
+                answer = (
+                    f"Yes, distinct water bodies are visible in this scene, covering approximately "
+                    f"{water_ha} hectares ({water_pct}% of the {total_ha} ha analyzed area) using {water_method}."
+                )
+                findings.append(f"Identified open water via {water_method}: {water_ha} ha ({water_pct}%).")
+                confidence = 0.88 if using_raster else 0.72
             else:
-                answer = f"No significant open water bodies are detected (coverage is {water_ha} hectares, or {water_pct}%)."
-                findings.append("Absence of contiguous low-reflectance specular water signatures.")
-                confidence = 0.84
+                answer = (
+                    f"No significant open water bodies are detected using {water_method} "
+                    f"(coverage is {water_ha} hectares, or {water_pct}%)."
+                )
+                findings.append(f"Low water signature via {water_method}: {water_ha} ha ({water_pct}%).")
+                confidence = 0.82 if using_raster else 0.68
+            confidence_label = f"Baseline Metric ({water_method})"
             focus_mask = water_mask.astype(np.uint8) * 255
 
-        elif any(b_word in q_lower for b_word in ["building", "structure", "house", "urban", "city", "built"]):
+        elif any(b_word in q_lower for b_word in ["building", "bilding", "builing", "structure", "house", "urban", "city", "built", "imarat"]):
             if urban_pct > 3.0 or edge_pct > 5.0:
-                answer = f"Yes, built-up structures and urban features are present. Edge density is {edge_pct}% and high-contrast built surfaces occupy ~{urban_ha} hectares ({urban_pct}% of the scene)."
-                findings.append(f"Detected structural edges and building footprints ({urban_ha} ha, {urban_pct}% surface fraction).")
-                confidence = 0.87
+                answer = (
+                    f"Yes, built-up surfaces are detected using {built_method}. Edge density is {edge_pct}% "
+                    f"and candidate built surfaces occupy ~{urban_ha} hectares ({urban_pct}% of the scene)."
+                )
+                findings.append(f"Detected built-up proxy via {built_method}: {urban_ha} ha ({urban_pct}%).")
+                confidence = 0.80 if (using_raster and s2["built_mask"] is not None) else 0.68
             else:
-                answer = f"No dense built-up clusters detected ({urban_ha} ha, {edge_pct}% edge density)."
-                findings.append(f"Low geometric edge complexity ({edge_pct}%).")
-                confidence = 0.82
-            focus_mask = (edges > 0).astype(np.uint8) * 255
+                answer = f"No dense built-up clusters detected via {built_method} ({urban_ha} ha, {edge_pct}% edge density)."
+                findings.append(f"Low structural complexity ({edge_pct}%).")
+                confidence = 0.75 if (using_raster and s2["built_mask"] is not None) else 0.65
+            confidence_label = f"Baseline Metric ({built_method})"
+            focus_mask = bright_built_mask.astype(np.uint8) * 255 if (using_raster and s2["built_mask"] is not None) else (edges > 0).astype(np.uint8) * 255
 
-        elif any(v_word in q_lower for v_word in ["vegetation", "tree", "forest", "green", "agriculture", "crop", "plant"]):
-            answer = f"The satellite image contains approximately {veg_ha} hectares ({veg_pct}%) of vegetation and green canopy cover according to the Visible Atmospherically Resistant Index (VARI)."
-            findings.append(f"Vegetation index (VARI) indicates {veg_ha} ha ({veg_pct}%) photosynthetic biomass.")
-            confidence = 0.91
+        elif any(v_word in q_lower for v_word in ["vegetation", "tree", "forest", "green", "agriculture", "crop", "plant", "khet", "panta", "pachha", "chettu"]):
+            answer = (
+                f"The satellite image contains approximately {veg_ha} hectares ({veg_pct}%) of vegetation "
+                f"and green canopy cover using {veg_method}."
+            )
+            findings.append(f"Vegetation detected via {veg_method}: {veg_ha} ha ({veg_pct}%).")
+            confidence = 0.86 if (using_raster and s2["veg_mask"] is not None) else 0.72
+            confidence_label = f"Baseline Metric ({veg_method})"
             focus_mask = veg_mask.astype(np.uint8) * 255
 
         elif any(d_word in q_lower for d_word in ["dominant", "what kind of land", "land cover", "what is this", "type of terrain"]):
@@ -108,19 +260,26 @@ class VQAAnalyzer(AnalysisTool):
             classes = [("Vegetation/Canopy", veg_pct, veg_ha), ("Built-up/Urban", urban_pct, urban_ha), ("Open Water", water_pct, water_ha), ("Bare Soil/Dryland", soil_pct, pixels_to_hectares(int(np.sum(soil_mask)), pixel_area_m2))]
             classes.sort(key=lambda x: x[1], reverse=True)
             dominant = classes[0]
-            answer = f"The dominant land cover in this {total_ha} ha scene is {dominant[0]} ({dominant[2]} ha, {dominant[1]}%), followed by {classes[1][0]} ({classes[1][2]} ha, {classes[1][1]}%)."
+            answer = (
+                f"The dominant land cover in this {total_ha} ha scene is {dominant[0]} ({dominant[2]} ha, {dominant[1]}%), "
+                f"followed by {classes[1][0]} ({classes[1][2]} ha, {classes[1][1]}%)."
+            )
             findings.extend([f"{c[0]}: {c[2]} ha ({c[1]}%)" for c in classes])
-            confidence = 0.88
-            focus_mask = ((vari > 0.08) | (gray > 120)).astype(np.uint8) * 255
+            confidence = 0.82 if using_raster else 0.68
+            confidence_label = f"Baseline Metric ({'Sentinel-2 spectral thresholds' if using_raster else 'RGB heuristic'})"
+            focus_mask = (veg_mask | (gray > 120)).astype(np.uint8) * 255
 
         else:
             # General query answering
             answer = (
-                f"Based on remote sensing inspection ({total_ha} ha scene), the image has {veg_ha} ha ({veg_pct}%) vegetation cover, "
-                f"{urban_ha} ha ({urban_pct}%) built-up structures, and {water_ha} ha ({water_pct}%) water bodies."
+                f"Based on baseline remote sensing inspection ({total_ha} ha scene), the image has "
+                f"{veg_ha} ha ({veg_pct}%) vegetation ({veg_method}), "
+                f"{urban_ha} ha ({urban_pct}%) built-up proxy ({built_method}), and "
+                f"{water_ha} ha ({water_pct}%) water ({water_method})."
             )
             findings.append(f"Scene composition ({total_ha} ha): {veg_ha} ha vegetation, {urban_ha} ha built-up, {water_ha} ha water, {edge_pct}% edge complexity.")
-            confidence = 0.80
+            confidence = 0.78 if using_raster else 0.65
+            confidence_label = f"Baseline Metric ({'Sentinel-2 spectral thresholds' if using_raster else 'RGB heuristic'})"
             focus_mask = cv2.Canny(gray, 50, 150)
 
         # 3. Visual Evidence Generation (Attention / Evidence Heatmap)
@@ -162,6 +321,10 @@ class VQAAnalyzer(AnalysisTool):
 
         stats = {
             "query": user_query,
+            "spectral_source": "Sentinel-2 GeoTIFF (rasterio)" if using_raster else "RGB Preview (cv2 heuristic)",
+            "water_method": water_method,
+            "vegetation_method": veg_method,
+            "built_up_method": built_method,
             "vegetation_pct": veg_pct,
             "vegetation_area_hectares": veg_ha,
             "urban_structures_pct": urban_pct,
@@ -169,11 +332,20 @@ class VQAAnalyzer(AnalysisTool):
             "water_bodies_pct": water_pct,
             "water_area_hectares": water_ha,
             "total_area_hectares": total_ha,
-            "structural_edge_density_pct": edge_pct
+            "structural_edge_density_pct": edge_pct,
         }
+        if using_raster:
+            stats["mean_ndwi"] = s2["mean_ndwi"]
+            stats["cloud_masked_pct"] = s2["cloud_masked_pct"]
+            if s2["mean_ndvi"] is not None:
+                stats["mean_ndvi"] = s2["mean_ndvi"]
+            if s2["mean_ndbi"] is not None:
+                stats["mean_ndbi"] = s2["mean_ndbi"]
 
         confidence_rationale = (
-            "Derived from spectral band reflectance, vegetation indexes, morphological contours, and edge analysis."
+            "Computed from Sentinel-2 GeoTIFF bands via rasterio spectral thresholds (NDWI/NDVI/NDBI) with SCL cloud masking (baseline, not a neural model)."
+            if using_raster
+            else "Derived from RGB pixel heuristics (VARI, blue-dominance, Canny edges); baseline method, not a trained neural model."
         )
 
         return {
@@ -186,7 +358,7 @@ class VQAAnalyzer(AnalysisTool):
             "visual_evidences": visual_evidences,
             "statistics": stats,
             "bounding_boxes": vqa_boxes,
-            "tools_invoked": ["SpatialQueryParser", "RadiometricProfiler", "VQA_ReasoningEngine", "AttentionEvidenceVisualizer"]
+            "tools_invoked": tools_invoked,
         }
 
 tool_registry.register(VQAAnalyzer())

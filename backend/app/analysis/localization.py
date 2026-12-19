@@ -8,6 +8,7 @@ import cv2
 
 from backend.app.core.config import settings
 from backend.app.analysis.base import AnalysisTool, tool_registry
+from backend.app.analysis.vqa import NDWI_WATER_THRESHOLD, NDVI_VEG_THRESHOLD, _read_s2_spectral_masks
 from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
 
 class ObjectLocalizationAnalyzer(AnalysisTool):
@@ -47,14 +48,20 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         elif any(k in user_query for k in ["ship", "vessel", "boat"]):
             target_class = "ships"
 
-        # 2. Extract Feature Mask based on target class
+        # 2. Extract Feature Mask based on target class (prefer real Sentinel-2 bands via rasterio for water/vegetation)
+        raster_path = inputs.get("raster_path")
+        band_names = inputs.get("band_names")
+        s2 = _read_s2_spectral_masks(raster_path, band_names)
         mask = np.zeros((h, w), dtype=np.uint8)
         color_tag = [245, 158, 11]  # Amber default
+        method_used = "Canny edge and morphological heuristic"
 
         r, g, b = rgb[:, :, 0].astype(float), rgb[:, :, 1].astype(float), rgb[:, :, 2].astype(float)
+        used_raster_mask = False
 
         if target_class == "buildings":
             color_tag = [239, 68, 68]  # Red for buildings
+            method_used = "edge and brightness heuristic"
             # High edge gradient + distinct brightness/saturation contrast
             edges = cv2.Canny(gray, 60, 160)
             kernel_rect = cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))
@@ -66,16 +73,34 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
 
         elif target_class == "water_bodies":
             color_tag = [59, 130, 246]  # Blue
-            # High blue relative to red + low overall reflectance
-            water_cond = (b > (r * 1.05)) & (r < 90) & (g < 120) & (gray < 110)
-            mask = water_cond.astype(np.uint8) * 255
-            mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+            if s2 is not None:
+                m_u8 = (s2["water_mask"].astype(np.uint8)) * 255
+                if m_u8.shape[:2] != (h, w):
+                    m_u8 = cv2.resize(m_u8, (w, h), interpolation=cv2.INTER_NEAREST)
+                mask = m_u8
+                method_used = f"NDWI > {NDWI_WATER_THRESHOLD} (Sentinel-2 rasterio, SCL-masked)"
+                used_raster_mask = True
+            else:
+                # High blue relative to red + low overall reflectance
+                water_cond = (b > (r * 1.05)) & (r < 90) & (g < 120) & (gray < 110)
+                mask = water_cond.astype(np.uint8) * 255
+                mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+                method_used = "RGB blue-dominance heuristic"
 
         elif target_class == "vegetation":
             color_tag = [16, 185, 129]  # Emerald Green
-            vari = (g - r) / (g + r - b + 1e-6)
-            mask = (vari > 0.08).astype(np.uint8) * 255
-            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+            if s2 is not None and s2["veg_mask"] is not None:
+                m_u8 = (s2["veg_mask"].astype(np.uint8)) * 255
+                if m_u8.shape[:2] != (h, w):
+                    m_u8 = cv2.resize(m_u8, (w, h), interpolation=cv2.INTER_NEAREST)
+                mask = m_u8
+                method_used = f"NDVI > {NDVI_VEG_THRESHOLD} (Sentinel-2 rasterio, SCL-masked)"
+                used_raster_mask = True
+            else:
+                vari = (g - r) / (g + r - b + 1e-6)
+                mask = (vari > 0.08).astype(np.uint8) * 255
+                mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+                method_used = "RGB VARI heuristic"
 
         elif target_class == "roads":
             color_tag = [234, 179, 8]  # Yellow
@@ -183,14 +208,14 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
 
         # 5. Natural Language Synthesis
         findings = [
-            f"Grounding query target: '{target_class.replace('_', ' ')}'.",
-            f"Successfully localized {detected_count} instance(s) matching spatial/spectral morphology.",
+            f"Grounding query target: '{target_class.replace('_', ' ')}' via {method_used}.",
+            f"Successfully localized {detected_count} instance(s) matching spatial/spectral criteria.",
             f"Aggregate spatial coverage: {target_coverage_pct}% ({target_area_ha} ha of {total_area_ha} ha).",
             "Bounding coordinates and polygon masks computed."
         ]
 
         nl_answer = (
-            f"Object localization completed for '{target_class.replace('_', ' ')}'. "
+            f"Object localization completed for '{target_class.replace('_', ' ')}' using {method_used}. "
             f"The system detected and localized {detected_count} candidate region(s) encompassing "
             f"{target_area_ha} hectares ({target_coverage_pct}% of the {total_area_ha} ha scene). "
             f"Spatial bounding boxes and segmentation contours have been projected onto the visual evidence canvas."
@@ -198,6 +223,7 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
 
         stats = {
             "target_class": target_class,
+            "method": method_used,
             "detected_instances_count": detected_count,
             "total_coverage_pct": target_coverage_pct,
             "target_area_hectares": target_area_ha,
@@ -206,11 +232,17 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
             "top_box_coordinates": bounding_boxes[:5]
         }
 
-        confidence = 0.82 if detected_count > 0 else 0.70
-        confidence_label = "Moderate-High Confidence (Morphological Contour Grounding)"
+        confidence = (0.86 if used_raster_mask else 0.72) if detected_count > 0 else (0.75 if used_raster_mask else 0.65)
+        confidence_label = f"Baseline Metric ({method_used})"
         confidence_rationale = (
-            f"Calculated from multi-threshold contour extraction and spatial geometry for target class '{target_class}'."
+            f"Computed using {method_used} and contour extraction for target class '{target_class}' (baseline, not a trained neural detector)."
         )
+
+        tools_used = ["ContourExtractionEngine", "BoundingBoxGrounder"]
+        if used_raster_mask:
+            tools_used.insert(0, "GeoTIFF_SpectralThreshold")
+        else:
+            tools_used.insert(0, "SpectralFeatureFilter")
 
         return {
             "natural_language_answer": nl_answer,
@@ -222,7 +254,7 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
             "visual_evidences": visual_evidences,
             "statistics": stats,
             "bounding_boxes": bounding_boxes[:20],
-            "tools_invoked": ["SpectralFeatureFilter", "ContourExtractionEngine", "BoundingBoxGrounder"]
+            "tools_invoked": tools_used,
         }
 
 tool_registry.register(ObjectLocalizationAnalyzer())
