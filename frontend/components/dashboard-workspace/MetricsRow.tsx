@@ -2,21 +2,23 @@
 
 import React from "react";
 import { WorkspaceMetrics } from "./types";
+import { useLanguage } from "@/lib/i18n";
 
 interface MetricsRowProps {
   metrics: WorkspaceMetrics;
 }
 
 export function MetricsRow({ metrics }: MetricsRowProps) {
+  const { t } = useLanguage();
   const items = [
-    { label: metrics.changedAreaLabel || "Total change", value: metrics.changedArea },
-    { label: metrics.lossLabel || "Loss", value: metrics.lossHectares },
+    { label: metrics.changedAreaLabel || t("ws.metric_change"), value: metrics.changedArea },
+    { label: metrics.lossLabel || t("ws.metric_loss"), value: metrics.lossHectares },
     {
-      label: "Detection strength",
+      label: t("ws.metric_confidence"),
       value: metrics.confidence,
-      title: "Not an accuracy. Measures how clearly the change stands out from background noise.",
+      title: t("ws.metric_confidence"),
     },
-    { label: "Latency", value: metrics.latency },
+    { label: t("ws.metric_latency"), value: metrics.latency },
   ];
 
   return (

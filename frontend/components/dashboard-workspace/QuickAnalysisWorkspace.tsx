@@ -24,12 +24,12 @@ import {
   mapBoundingBoxesToRegions,
 } from "./types";
 
-const SUGGESTION_PROMPTS = [
-  "Detect urban expansion",
-  "Identify water bodies",
-  "Calculate changed area",
-  "Compare vegetation coverage",
-  "Analyze optical and SAR together",
+const SUGGESTION_KEYS = [
+  "ws.suggest.1",
+  "ws.suggest.2",
+  "ws.suggest.3",
+  "ws.suggest.4",
+  "ws.suggest.5",
 ];
 
 interface QuickAnalysisWorkspaceProps {
@@ -38,6 +38,7 @@ interface QuickAnalysisWorkspaceProps {
 
 export function QuickAnalysisWorkspace({ onAnalysisComplete }: QuickAnalysisWorkspaceProps) {
   const { t, language } = useLanguage();
+  const suggestions = useMemo(() => SUGGESTION_KEYS.map((k) => t(k)), [t, language]);
   const [primaryRaster, setPrimaryRaster] = useState<ImageMetadata | null>(null);
   const [secondaryRaster, setSecondaryRaster] = useState<ImageMetadata | null>(null);
   const [primaryModality, setPrimaryModality] = useState<"OPTICAL" | "SAR" | "MULTISPECTRAL">("OPTICAL");
@@ -136,6 +137,7 @@ export function QuickAnalysisWorkspace({ onAnalysisComplete }: QuickAnalysisWork
         primary_image_id: pImg.id,
         secondary_image_id: sImg?.id,
         task_override: tOverride || undefined,
+        parameters: { language },
       });
 
       setAnalysisResult(res);
@@ -154,7 +156,13 @@ export function QuickAnalysisWorkspace({ onAnalysisComplete }: QuickAnalysisWork
         analysis: res,
       };
       setMessages((prev) => [...prev, assistantMsg]);
-      playAlertTone(res.task_type === "UNSUPPORTED" ? "critical" : "success");
+      playAlertTone(
+        res.task_type === "UNSUPPORTED"
+          ? "critical"
+          : res.confidence !== null && res.confidence !== undefined && res.confidence < 0.5
+          ? "warning"
+          : "success"
+      );
       if (typeof window !== "undefined" && localStorage.getItem("satquery-voice-auto") === "true") {
         speakText(res.natural_language_answer, language);
       }
@@ -293,7 +301,7 @@ export function QuickAnalysisWorkspace({ onAnalysisComplete }: QuickAnalysisWork
               onShowRegions={handleShowRegions}
               onRetry={(q) => runAnalysis(q)}
               onSuggestionSelect={(text) => setQuery(text)}
-              suggestions={SUGGESTION_PROMPTS}
+              suggestions={suggestions}
             />
 
             <Composer
@@ -302,7 +310,7 @@ export function QuickAnalysisWorkspace({ onAnalysisComplete }: QuickAnalysisWork
               onSend={() => runAnalysis(query)}
               onAddRasterClick={() => hiddenAddInputRef.current?.click()}
               isLoading={isLoading}
-              suggestions={SUGGESTION_PROMPTS}
+              suggestions={suggestions}
               onSuggestionSelect={(text) => setQuery(text)}
             />
 

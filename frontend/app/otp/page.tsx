@@ -4,11 +4,77 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, RotateCw } from "lucide-react";
 import { OrbitalLoader } from "@/components/auth/OrbitalLoader";
+import { useLanguage, type Language } from "@/lib/i18n";
 
 const DEFAULT_OTP = "123456";
 const OTP_TIMEOUT_SECONDS = 30;
 
+const OTP_COPY: Record<Language, any> = {
+  en: {
+    back: "Back to sign in",
+    sending: "Sending verification code...",
+    verifyingLoader: "Verifying account...",
+    resendSent: "A new 6-digit verification code has been sent.",
+    errIncomplete: "Please enter all 6 digits of the verification code.",
+    errExpired: "Verification code expired. Please click Resend code.",
+    errInvalid: "Invalid verification code. Please enter 123456.",
+    title: "Verify your identity",
+    subtitlePrefix: "Enter the 6-digit verification code sent for",
+    codeLabel: "Verification code",
+    expired: "Expired",
+    demoOtp: "Default demo OTP:",
+    verifying: "Verifying...",
+    submit: "Verify & continue",
+    didntGet: "Didn't receive the code?",
+    resendIn: "Resend in",
+    resend: "Resend code",
+    changeAccount: "Change account",
+  },
+  hi: {
+    back: "साइन इन पर वापस जाएँ",
+    sending: "सत्यापन कोड भेजा जा रहा है...",
+    verifyingLoader: "खाता सत्यापित हो रहा है...",
+    resendSent: "एक नया 6-अंकीय सत्यापन कोड भेजा गया है।",
+    errIncomplete: "कृपया सत्यापन कोड के सभी 6 अंक दर्ज करें।",
+    errExpired: "सत्यापन कोड समाप्त हो गया है। कृपया पुनः भेजें पर क्लिक करें।",
+    errInvalid: "अमान्य सत्यापन कोड। कृपया 123456 दर्ज करें।",
+    title: "अपनी पहचान सत्यापित करें",
+    subtitlePrefix: "इसके लिए भेजा गया 6-अंकीय सत्यापन कोड दर्ज करें:",
+    codeLabel: "सत्यापन कोड",
+    expired: "समाप्त",
+    demoOtp: "डिफ़ॉल्ट डेमो कोड:",
+    verifying: "सत्यापित हो रहा है...",
+    submit: "सत्यापित करें और आगे बढ़ें",
+    didntGet: "कोड नहीं मिला?",
+    resendIn: "पुनः भेजें",
+    resend: "कोड पुनः भेजें",
+    changeAccount: "खाता बदलें",
+  },
+  te: {
+    back: "సైన్ ఇన్‌కు తిరిగి వెళ్ళండి",
+    sending: "ధృవీకరణ కోడ్ పంపబడుతోంది...",
+    verifyingLoader: "ఖాతా ధృవీకరించబడుతోంది...",
+    resendSent: "కొత్త 6-అంకెల ధృవీకరణ కోడ్ పంపబడింది.",
+    errIncomplete: "దయచేసి ధృవీకరణ కోడ్ యొక్క మొత్తం 6 అంకెలను నమోదు చేయండి.",
+    errExpired: "ధృవీకరణ కోడ్ గడువు ముగిసింది. దయచేసి మళ్లీ పంపండిపై క్లిక్ చేయండి.",
+    errInvalid: "తప్పు ధృవీకరణ కోడ్. దయచేసి 123456 నమోదు చేయండి.",
+    title: "మీ గుర్తింపును ధృవీకరించండి",
+    subtitlePrefix: "దీని కోసం పంపిన 6-అంకెల ధృవీకరణ కోడ్ నమోదు చేయండి:",
+    codeLabel: "ధృవీకరణ కోడ్",
+    expired: "గడువు ముగిసింది",
+    demoOtp: "డిఫాల్ట్ డెమో కోడ్:",
+    verifying: "ధృవీకరిస్తోంది...",
+    submit: "ధృవీకరించి కొనసాగండి",
+    didntGet: "కోడ్ అందలేదా?",
+    resendIn: "మళ్లీ పంపండి",
+    resend: "కోడ్ మళ్లీ పంపండి",
+    changeAccount: "ఖాతా మార్చండి",
+  },
+};
+
 export default function OtpVerificationPage() {
+  const { language } = useLanguage();
+  const c = OTP_COPY[language];
   const router = useRouter();
   const [username, setUsername] = useState<string>("analyst1");
   const [role, setRole] = useState<string>("analyst");
@@ -56,7 +122,6 @@ export default function OtpVerificationPage() {
       setDigits(next);
       return;
     }
-
     if (clean.length > 1) {
       const next = [...digits];
       for (let i = 0; i < 6 - index && i < clean.length; i++) {
@@ -68,15 +133,11 @@ export default function OtpVerificationPage() {
       inputRefs.current[focusIdx]?.focus();
       return;
     }
-
     const next = [...digits];
     next[index] = clean;
     setDigits(next);
     setError(null);
-
-    if (index < 5) {
-      inputRefs.current[index + 1]?.focus();
-    }
+    if (index < 5) inputRefs.current[index + 1]?.focus();
   };
 
   const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -90,13 +151,10 @@ export default function OtpVerificationPage() {
     const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
     if (!pasted) return;
     const next = ["", "", "", "", "", ""];
-    for (let i = 0; i < pasted.length; i++) {
-      next[i] = pasted[i];
-    }
+    for (let i = 0; i < pasted.length; i++) next[i] = pasted[i];
     setDigits(next);
     setError(null);
-    const focusIdx = Math.min(pasted.length, 5);
-    inputRefs.current[focusIdx]?.focus();
+    inputRefs.current[Math.min(pasted.length, 5)]?.focus();
   };
 
   const handleResend = () => {
@@ -109,7 +167,7 @@ export default function OtpVerificationPage() {
       setDigits(["", "", "", "", "", ""]);
       setSecondsLeft(OTP_TIMEOUT_SECONDS);
       setIsResending(false);
-      setResendNotice("A new 6-digit verification code has been sent.");
+      setResendNotice(c.resendSent);
       setTimeout(() => inputRefs.current[0]?.focus(), 50);
     }, 1200);
   };
@@ -126,15 +184,15 @@ export default function OtpVerificationPage() {
     e.preventDefault();
     const code = digits.join("");
     if (code.length < 6) {
-      setError("Please enter all 6 digits of the verification code.");
+      setError(c.errIncomplete);
       return;
     }
     if (secondsLeft <= 0) {
-      setError("Verification code expired. Please click Resend code.");
+      setError(c.errExpired);
       return;
     }
     if (code !== DEFAULT_OTP) {
-      setError("Invalid verification code. Please enter 123456.");
+      setError(c.errInvalid);
       return;
     }
 
@@ -153,7 +211,6 @@ export default function OtpVerificationPage() {
       className="relative min-h-screen w-full flex items-center justify-center px-4 py-10 overflow-hidden bg-[#071426]"
       style={{ fontFamily: "'Montserrat', Arial, sans-serif" }}
     >
-      {/* Full-Screen India Satellite Background */}
       <div
         className="absolute inset-0 bg-cover bg-center brightness-105 contrast-105"
         style={{ backgroundImage: "url('/img/India_login.png')" }}
@@ -164,13 +221,12 @@ export default function OtpVerificationPage() {
         aria-hidden="true"
       />
 
-      {/* Resend Circular Satellite Loader Overlay */}
       {isResending ? (
-        <OrbitalLoader label="Sending new verification code..." />
+        <OrbitalLoader label={c.sending} />
+      ) : isVerifying ? (
+        <OrbitalLoader label={c.verifyingLoader} />
       ) : (
-        /* Centered Sharp-Cornered OTP Card */
         <div className="relative z-10 w-full max-w-[460px] rounded-none bg-white px-7 py-7 sm:px-9 sm:py-8 text-[#0b1628] shadow-2xl border border-slate-200">
-          {/* Top Back Link */}
           <div className="mb-4">
             <button
               type="button"
@@ -178,16 +234,16 @@ export default function OtpVerificationPage() {
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#071426] hover:text-[#0284c7] transition-colors"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Back to sign in</span>
+              <span>{c.back}</span>
             </button>
           </div>
 
           <div className="text-center space-y-2 mb-6">
             <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#071426]">
-              Verify your identity
+              {c.title}
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Enter the 6-digit verification code sent for{" "}
+              {c.subtitlePrefix}{" "}
               <span className="font-bold text-[#071426]">{username}</span>.
             </p>
           </div>
@@ -195,17 +251,13 @@ export default function OtpVerificationPage() {
           <form onSubmit={handleVerify} className="space-y-5">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-bold text-[#0b1628]">
-                  Verification code
-                </label>
+                <label className="block text-xs font-bold text-[#0b1628]">{c.codeLabel}</label>
                 <span
                   className={`text-xs font-mono font-bold tabular-nums ${
                     secondsLeft <= 10 ? "text-rose-600" : "text-teal-700"
                   }`}
                 >
-                  {secondsLeft > 0
-                    ? `00:${String(secondsLeft).padStart(2, "0")}`
-                    : "Expired"}
+                  {secondsLeft > 0 ? `00:${String(secondsLeft).padStart(2, "0")}` : c.expired}
                 </span>
               </div>
 
@@ -222,14 +274,14 @@ export default function OtpVerificationPage() {
                     value={digit}
                     onChange={(e) => handleChange(idx, e.target.value)}
                     onKeyDown={(e) => handleKeyDown(idx, e)}
-                    aria-label={`OTP digit ${idx + 1}`}
+                    aria-label={`${c.codeLabel} ${idx + 1}`}
                     className="h-12 w-full rounded-none border border-slate-300 bg-white text-center text-lg font-bold text-[#071426] tabular-nums focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600 transition-colors"
                   />
                 ))}
               </div>
 
               <p className="text-[11px] text-slate-500">
-                Default demo OTP:{" "}
+                {c.demoOtp}{" "}
                 <span className="font-mono font-bold text-[#071426]">123456</span>
               </p>
             </div>
@@ -251,16 +303,16 @@ export default function OtpVerificationPage() {
               disabled={isVerifying}
               className="w-full flex items-center justify-center gap-2 rounded-none bg-[#071426] px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#0d213d] focus:outline-none focus:ring-2 focus:ring-[#0284c7]/40 disabled:opacity-60 transition-colors"
             >
-              <span>{isVerifying ? "Verifying..." : "Verify & continue"}</span>
+              <span>{isVerifying ? c.verifying : c.submit}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
 
             <div className="flex items-center justify-between pt-1 text-xs">
               <div className="text-slate-600">
-                Didn&apos;t receive the code?{" "}
+                {c.didntGet}{" "}
                 {secondsLeft > 0 ? (
                   <span className="font-medium text-slate-400 tabular-nums">
-                    Resend in {secondsLeft}s
+                    {c.resendIn} {secondsLeft}s
                   </span>
                 ) : (
                   <button
@@ -269,7 +321,7 @@ export default function OtpVerificationPage() {
                     className="inline-flex items-center gap-1 font-semibold text-teal-700 underline underline-offset-2 hover:text-teal-800"
                   >
                     <RotateCw className="h-3 w-3" />
-                    <span>Resend code</span>
+                    <span>{c.resend}</span>
                   </button>
                 )}
               </div>
@@ -279,7 +331,7 @@ export default function OtpVerificationPage() {
                 onClick={handleChangeAccount}
                 className="font-semibold text-[#0284c7] hover:underline"
               >
-                Change account
+                {c.changeAccount}
               </button>
             </div>
           </form>

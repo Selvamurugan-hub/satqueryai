@@ -30,13 +30,13 @@ export default function DashboardPage() {
   }, []);
 
   const kpiItems = [
-    { label: "Total analyses", value: isLoading ? "—" : String(stats?.total_analyses ?? 0) },
-    { label: "Images profiled", value: isLoading ? "—" : String(stats?.images_processed ?? 0) },
-    { label: "Change detections", value: isLoading ? "—" : String(stats?.change_detections ?? 0) },
-    { label: "Optical + SAR", value: isLoading ? "—" : String(stats?.optical_sar_fusions ?? 0) },
-    { label: "VQA queries", value: isLoading ? "—" : String(stats?.vqa_queries ?? 0) },
+    { label: t("dash.kpi.total"), value: isLoading ? "—" : String(stats?.total_analyses ?? 0) },
+    { label: t("dash.kpi.images"), value: isLoading ? "—" : String(stats?.images_processed ?? 0) },
+    { label: t("dash.kpi.change"), value: isLoading ? "—" : String(stats?.change_detections ?? 0) },
+    { label: t("dash.kpi.optical_sar"), value: isLoading ? "—" : String(stats?.optical_sar_fusions ?? 0) },
+    { label: t("dash.kpi.vqa"), value: isLoading ? "—" : String(stats?.vqa_queries ?? 0) },
     {
-      label: "Avg. latency",
+      label: t("dash.kpi.latency"),
       value: isLoading
         ? "—"
         : `${(stats?.avg_processing_time ?? 0).toFixed(2)}s`,
@@ -125,21 +125,21 @@ export default function DashboardPage() {
           <div className="rounded-xl border border-border bg-card overflow-hidden shadow-soft">
             {isLoading ? (
               <div className="p-8 text-center text-xs text-muted-foreground">
-                Loading recent analyses...
+                {t("dash.loading_recent")}
               </div>
             ) : !stats?.recent_analyses || stats.recent_analyses.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground">
-                No analyses recorded yet. Select one of the 5 presets above or upload a raster below.
+                {t("dash.no_analyses")}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-border bg-muted/40 text-[11px] font-semibold text-muted-foreground">
-                      <th className="py-3 px-4">Query</th>
-                      <th className="py-3 px-4">Task</th>
-                      <th className="py-3 px-4">Date</th>
-                      <th className="py-3 px-4 text-right">Action</th>
+                      <th className="py-3 px-4">{t("dash.col_query")}</th>
+                      <th className="py-3 px-4">{t("dash.col_task")}</th>
+                      <th className="py-3 px-4">{t("dash.col_date")}</th>
+                      <th className="py-3 px-4 text-right">{t("dash.col_action")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border text-xs">
@@ -166,7 +166,7 @@ export default function DashboardPage() {
                             href={`/analyze?id=${item.id}`}
                             className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                           >
-                            <span>Open</span>
+                            <span>{t("dash.open")}</span>
                             <ArrowRight className="h-3.5 w-3.5" />
                           </Link>
                         </td>

@@ -24,6 +24,40 @@ import {
 } from "@/lib/utils";
 import { ComparisonSlider } from "./ComparisonSlider";
 import { SideBySideViewer } from "./SideBySideViewer";
+import { useLanguage, type Language } from "@/lib/i18n";
+
+const VIS_COPY: Record<Language, any> = {
+  en: {
+    emptyTitle: "Interactive Satellite Visualizer Canvas",
+    emptyDesc: "Upload satellite rasters or select a demonstration preset from the sidebar to inspect multispectral layers, temporal change maps, and visual grounding evidence.",
+    primary: "Primary",
+    secondary: "Secondary",
+    split: "Split Slider",
+    sideBySide: "Side-by-Side",
+    before: "Before (T1)",
+    after: "After (T2)",
+  },
+  hi: {
+    emptyTitle: "इंटरैक्टिव उपग्रह विज़ुअलाइज़र कैनवास",
+    emptyDesc: "मल्टीस्पेक्ट्रल परतें, परिवर्तन मानचित्र और दृश्य प्रमाण देखने के लिए रास्टर अपलोड करें या साइडबार से प्रीसेट चुनें।",
+    primary: "प्राथमिक",
+    secondary: "द्वितीयक",
+    split: "विभाजित स्लाइडर",
+    sideBySide: "अग़ल-बग़ल",
+    before: "पहले (T1)",
+    after: "बाद में (T2)",
+  },
+  te: {
+    emptyTitle: "ఇంటరాక్టివ్ ఉపగ్రహ విజువలైజర్ క్యాన్వాస్",
+    emptyDesc: "మల్టీస్పెక్ట్రల్ పొరలు, మార్పు మ్యాప్‌లు మరియు దృశ్య ఆధారాలను చూడటానికి రాస్టర్లను అప్‌లోడ్ చేయండి లేదా సైడ్‌బార్ నుండి ప్రీసెట్ ఎంచుకోండి.",
+    primary: "ప్రాథమికం",
+    secondary: "ద్వితీయం",
+    split: "విభజన స్లైడర్",
+    sideBySide: "పక్కపక్కనే",
+    before: "ముందు (T1)",
+    after: "తరువాత (T2)",
+  },
+};
 
 interface VisualizerCanvasProps {
   primaryImage: ImageMetadata | null;
@@ -40,6 +74,8 @@ export function VisualizerCanvas({
   boundingBoxes,
   taskType,
 }: VisualizerCanvasProps) {
+  const { language } = useLanguage();
+  const c = VIS_COPY[language];
   // Layer Selection: 'primary' | 'secondary' | 'split' | 'side-by-side' | `evidence-${idx}`
   const [activeLayer, setActiveLayer] = useState<string>("primary");
   const [zoom, setZoom] = useState(1);
@@ -95,9 +131,9 @@ export function VisualizerCanvas({
         <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 text-primary border border-teal-500/20 mb-4">
           <Layers className="h-7 w-7 animate-pulse" />
         </div>
-        <h3 className="text-base font-bold text-foreground">Interactive Satellite Visualizer Canvas</h3>
+        <h3 className="text-base font-bold text-foreground">{c.emptyTitle}</h3>
         <p className="max-w-md text-xs text-muted-foreground mt-1.5 leading-relaxed">
-          Upload satellite rasters or select a demonstration preset from the sidebar to inspect multispectral layers, temporal change maps, and visual grounding evidence.
+          {c.emptyDesc}
         </p>
       </div>
     );
@@ -140,7 +176,7 @@ export function VisualizerCanvas({
             }`}
           >
             <Eye className="h-3.5 w-3.5" />
-            <span>Primary</span>
+            <span>{c.primary}</span>
           </button>
 
           {secondaryImage && (
@@ -154,7 +190,7 @@ export function VisualizerCanvas({
                 }`}
               >
                 <Eye className="h-3.5 w-3.5" />
-                <span>Secondary</span>
+                <span>{c.secondary}</span>
               </button>
 
               <button
@@ -166,7 +202,7 @@ export function VisualizerCanvas({
                 }`}
               >
                 <Sliders className="h-3.5 w-3.5" />
-                <span>Split Slider</span>
+                <span>{c.split}</span>
               </button>
 
               <button
@@ -178,7 +214,7 @@ export function VisualizerCanvas({
                 }`}
               >
                 <Columns className="h-3.5 w-3.5" />
-                <span>Side-by-Side</span>
+                <span>{c.sideBySide}</span>
               </button>
             </>
           )}
@@ -248,8 +284,8 @@ export function VisualizerCanvas({
           <ComparisonSlider
             beforeUrl={primaryImage.url}
             afterUrl={secondaryImage.url}
-            beforeLabel="Before (T1)"
-            afterLabel="After (T2)"
+            beforeLabel={c.before}
+            afterLabel={c.after}
           />
         ) : activeLayer === "side-by-side" && secondaryImage ? (
           <div className="p-4 h-full">

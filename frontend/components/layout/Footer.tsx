@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { Satellite, Globe, Shield, Code2 } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
 
 export function Footer() {
+  const { t } = useLanguage();
   return (
     <footer className="border-t border-border bg-card py-6 text-xs text-muted-foreground mt-auto transition-colors">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
@@ -14,10 +16,10 @@ export function Footer() {
             </div>
             <div>
               <p className="font-semibold text-foreground">
-                SatQuery AI &bull; Earth Observation Intelligence
+                {t("brand.full")} &bull; {t("brand.tagline")}
               </p>
               <p className="text-[11px] text-muted-foreground">
-                Multimodal Remote Sensing &amp; Earth Observation Assistant
+                {t("brand.subtitle")}
               </p>
             </div>
           </div>
@@ -25,20 +27,20 @@ export function Footer() {
           <div className="flex flex-wrap items-center justify-center gap-6 text-[11px]">
             <Link href="/analyze" className="flex items-center gap-1.5 font-medium hover:text-foreground transition-colors">
               <Globe className="h-3.5 w-3.5 text-primary" />
-              <span>Optical &amp; SAR Multimodal</span>
+              <span>{t("footer.multimodal")}</span>
             </Link>
             <Link href="/reports" className="flex items-center gap-1.5 font-medium hover:text-foreground transition-colors">
               <Shield className="h-3.5 w-3.5 text-emerald-500" />
-              <span>Verifiable Scientific Metrics</span>
+              <span>{t("footer.metrics")}</span>
             </Link>
             <Link href="/about" className="flex items-center gap-1.5 font-medium hover:text-foreground transition-colors">
               <Code2 className="h-3.5 w-3.5 text-cyan-500" />
-              <span>Open Model Adapters</span>
+              <span>{t("footer.adapters")}</span>
             </Link>
           </div>
 
           <p className="text-[11px] text-muted-foreground">
-            &copy; 2026 SatQuery AI. All rights reserved.
+            {t("brand.copyright")}
           </p>
         </div>
       </div>

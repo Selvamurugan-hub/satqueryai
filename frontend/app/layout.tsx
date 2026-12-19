@@ -38,11 +38,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className="overflow-x-hidden" suppressHydrationWarning>
       <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-screen bg-background text-foreground antialiased selection:bg-teal-500/20 selection:text-teal-700">
+      <body className="min-h-screen overflow-x-hidden bg-background text-foreground antialiased selection:bg-teal-500/20 selection:text-teal-700">
         <ThemeProvider>
           <LanguageProvider>
             <DashboardLayout>

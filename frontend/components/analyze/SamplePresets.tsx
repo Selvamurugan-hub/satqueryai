@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Sparkles, Building2, Trees, Ship, Flame, AlertTriangle, UploadCloud, ArrowRight, Loader2 } from "lucide-react";
 import { SamplePreset, LoadSampleResponse } from "@/types";
 import { fetchSamplePresets, loadSamplePreset } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
 
 const PRESET_CONFIG: Record<string, { icon: any; color: string; bg: string }> = {
   urban_expansion: { icon: Building2, color: "text-amber-500", bg: "bg-amber-500/10 border-amber-500/20" },
@@ -20,6 +21,7 @@ interface SamplePresetsProps {
 }
 
 export function SamplePresets({ onSampleLoaded, disabled }: SamplePresetsProps) {
+  const { t } = useLanguage();
   const [presets, setPresets] = useState<SamplePreset[]>([]);
   const [loadingKey, setLoadingKey] = useState<string | null>(null);
 
@@ -49,9 +51,9 @@ export function SamplePresets({ onSampleLoaded, disabled }: SamplePresetsProps) 
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-1.5">
           <Sparkles className="h-4 w-4 text-primary" />
-          <span className="text-xs font-semibold text-foreground">Sample Analysis Presets</span>
+          <span className="text-xs font-semibold text-foreground">{t("presets.title")}</span>
         </div>
-        <span className="text-[10px] font-mono text-muted-foreground">Click to load</span>
+        <span className="text-[10px] font-mono text-muted-foreground">{t("presets.click_to_load")}</span>
       </div>
 
       <div className="grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))]">

@@ -2,7 +2,43 @@
 
 import React, { useEffect, useState } from "react";
 import { Shield, RefreshCw, AlertTriangle } from "lucide-react";
-import { useLanguage } from "@/lib/i18n";
+import { useLanguage, type Language } from "@/lib/i18n";
+
+const AUDIT_COPY: Record<Language, any> = {
+  en: {
+    loading: "Loading audit logs...",
+    empty: "No audit entries found.",
+    colTime: "Time (UTC)",
+    colUser: "User",
+    colAction: "Action",
+    colResource: "Resource",
+    colDetails: "Details",
+    colIp: "IP",
+    anon: "anonymous",
+  },
+  hi: {
+    loading: "ऑडिट लॉग लोड हो रहे हैं...",
+    empty: "कोई ऑडिट प्रविष्टि नहीं मिली।",
+    colTime: "समय (यूटीसी)",
+    colUser: "उपयोगकर्ता",
+    colAction: "क्रिया",
+    colResource: "संसाधन",
+    colDetails: "विवरण",
+    colIp: "आईपी पता",
+    anon: "अज्ञात",
+  },
+  te: {
+    loading: "ఆడిట్ లాగ్‌లు లోడ్ అవుతున్నాయి...",
+    empty: "ఏ ఆడిట్ నమోదులు కనుగొనబడలేదు.",
+    colTime: "సమయం (యూటీసీ)",
+    colUser: "వినియోగదారు",
+    colAction: "చర్య",
+    colResource: "వనరు",
+    colDetails: "వివరాలు",
+    colIp: "ఐపీ చిరునామా",
+    anon: "అజ్ఞాతం",
+  },
+};
 
 interface AuditEntry {
   id: string;
@@ -16,7 +52,8 @@ interface AuditEntry {
 }
 
 export default function AuditLogPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const c = AUDIT_COPY[language];
   const [logs, setLogs] = useState<AuditEntry[]>([]);
   const [actionFilter, setActionFilter] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -33,19 +70,19 @@ export default function AuditLogPage() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.status === 401) {
-        setError("Please sign in as an administrator to view audit logs.");
+        setError(t("audit.auth_required"));
         setLogs([]);
         return;
       }
       if (res.status === 403) {
-        setError("Access denied: Admin role is required to view audit logs.");
+        setError(t("audit.forbidden"));
         setLogs([]);
         return;
       }
-      if (!res.ok) throw new Error("Failed to fetch audit logs.");
+      if (!res.ok) throw new Error(t("audit.load_error"));
       setLogs(await res.json());
     } catch (err: any) {
-      setError(err.message || "Could not load audit logs.");
+      setError(err.message || t("audit.load_error"));
     } finally {
       setLoading(false);
     }
@@ -74,7 +111,7 @@ export default function AuditLogPage() {
             onChange={(e) => setActionFilter(e.target.value)}
             className="rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground"
           >
-            <option value="">All Actions</option>
+            <option value="">{t("audit.all_actions")}</option>
             <option value="login_success">login_success</option>
             <option value="login_failure">login_failure</option>
             <option value="upload">upload</option>
@@ -92,7 +129,7 @@ export default function AuditLogPage() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground hover:bg-secondary"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            <span>Refresh</span>
+            <span>{t("audit.refresh")}</span>
           </button>
         </div>
       </div>
@@ -104,11 +141,11 @@ export default function AuditLogPage() {
         </div>
       ) : loading ? (
         <div className="rounded-xl border border-border bg-card p-8 text-center text-xs text-muted-foreground">
-          Loading audit logs...
+          {c.loading}
         </div>
       ) : logs.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-8 text-center text-xs text-muted-foreground">
-          No audit entries found.
+          {c.empty}
         </div>
       ) : (
         <div className="rounded-xl border border-border bg-card overflow-hidden">
@@ -116,12 +153,12 @@ export default function AuditLogPage() {
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-[11px] font-semibold text-muted-foreground">
-                  <th className="py-3 px-4">Time (UTC)</th>
-                  <th className="py-3 px-4">User</th>
-                  <th className="py-3 px-4">Action</th>
-                  <th className="py-3 px-4">Resource</th>
-                  <th className="py-3 px-4">Details</th>
-                  <th className="py-3 px-4">IP</th>
+                  <th className="py-3 px-4">{c.colTime}</th>
+                  <th className="py-3 px-4">{c.colUser}</th>
+                  <th className="py-3 px-4">{c.colAction}</th>
+                  <th className="py-3 px-4">{c.colResource}</th>
+                  <th className="py-3 px-4">{c.colDetails}</th>
+                  <th className="py-3 px-4">{c.colIp}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -131,7 +168,7 @@ export default function AuditLogPage() {
                       {new Date(entry.created_at).toISOString().replace("T", " ").slice(0, 19)}
                     </td>
                     <td className="py-2.5 px-4 font-medium text-foreground">
-                      {entry.username || "anonymous"}
+                      {entry.username || c.anon}
                     </td>
                     <td className="py-2.5 px-4 font-mono text-[11px] text-primary">
                       {entry.action}

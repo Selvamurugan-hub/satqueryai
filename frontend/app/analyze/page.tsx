@@ -19,7 +19,46 @@ import { VisualizerCanvas } from "@/components/analyze/VisualizerCanvas";
 import { AIInsightsPanel } from "@/components/analyze/AIInsightsPanel";
 import { StatisticsPanel } from "@/components/analyze/StatisticsPanel";
 import { analyzeQuery, fetchAnalysisDetail, fetchAssetDetail, loadSamplePreset } from "@/lib/api";
-import { useLanguage } from "@/lib/i18n";
+import { useLanguage, type Language } from "@/lib/i18n";
+
+const ANALYZE_COPY: Record<Language, any> = {
+  en: {
+    badge: "Vision-Language Workspace",
+    primaryLabel: "Primary Satellite Raster",
+    primarySub: "Optical RGB or Multispectral",
+    secondaryLabel: "Secondary / Comparison Raster",
+    secondarySub: "Temporal T2 for change or SAR for radar fusion",
+    errNoPrimary: "Please upload or select a primary satellite raster first.",
+    errNoQuery: "Please enter an analysis query.",
+    errFailed: "Analysis execution failed.",
+    errLoad: "Could not load requested analysis or satellite asset.",
+    loading: "Loading Studio...",
+  },
+  hi: {
+    badge: "विज़न-लैंग्वेज कार्यक्षेत्र",
+    primaryLabel: "प्राथमिक उपग्रह रास्टर",
+    primarySub: "ऑप्टिकल रंगीन या मल्टीस्पेक्ट्रल",
+    secondaryLabel: "द्वितीयक / तुलना रास्टर",
+    secondarySub: "परिवर्तन के लिए समयबद्ध छवि या एसएआर रडार",
+    errNoPrimary: "कृपया पहले प्राथमिक उपग्रह रास्टर अपलोड या चुनें।",
+    errNoQuery: "कृपया विश्लेषण प्रश्न दर्ज करें।",
+    errFailed: "विश्लेषण निष्पादन विफल रहा।",
+    errLoad: "अनुरोधित विश्लेषण या छवि लोड नहीं हो सकी।",
+    loading: "स्टूडियो लोड हो रहा है...",
+  },
+  te: {
+    badge: "విజన్-లాంగ్వేజ్ కార్యక్షేత్రం",
+    primaryLabel: "ప్రాథమిక ఉపగ్రహ రాస్టర్",
+    primarySub: "ఆప్టికల్ రంగు లేదా మల్టీస్పెక్ట్రల్",
+    secondaryLabel: "ద్వితీయ / పోలిక రాస్టర్",
+    secondarySub: "మార్పు కోసం రెండవ తేదీ చిత్రం లేదా ఎస్ఏఆర్ రాడార్",
+    errNoPrimary: "దయచేసి ముందుగా ప్రాథమిక ఉపగ్రహ రాస్టర్ అప్‌లోడ్ చేయండి లేదా ఎంచుకోండి.",
+    errNoQuery: "దయచేసి విశ్లేషణ ప్రశ్న నమోదు చేయండి.",
+    errFailed: "విశ్లేషణ అమలు విఫలమైంది.",
+    errLoad: "అభ్యర్థించిన విశ్లేషణ లేదా చిత్రం లోడ్ కాలేదు.",
+    loading: "స్టూడియో లోడ్ అవుతోంది...",
+  },
+};
 
 const ResultMapOverlay = dynamic(
   () => import("@/components/stac/ResultMapOverlay"),
@@ -27,7 +66,8 @@ const ResultMapOverlay = dynamic(
 );
 
 function AnalyzeStudioContent() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const c = ANALYZE_COPY[language];
   const searchParams = useSearchParams();
   const initialId = searchParams.get("id");
   const initialPreset = searchParams.get("preset");
@@ -65,7 +105,7 @@ function AnalyzeStudioContent() {
             })
             .catch((err) => {
               console.error("Failed to load existing analysis or asset:", err);
-              setErrorMessage("Could not load requested analysis or satellite asset.");
+              setErrorMessage(c.errLoad);
             });
         });
     } else if (initialPreset) {
@@ -93,11 +133,11 @@ function AnalyzeStudioContent() {
 
   const handleExecute = async () => {
     if (!primaryImage) {
-      setErrorMessage("Please upload or select a primary satellite raster first.");
+      setErrorMessage(c.errNoPrimary);
       return;
     }
     if (!query.trim()) {
-      setErrorMessage("Please enter an analysis query.");
+      setErrorMessage(c.errNoQuery);
       return;
     }
 
@@ -111,10 +151,11 @@ function AnalyzeStudioContent() {
         primary_image_id: primaryImage.id,
         secondary_image_id: secondaryImage?.id,
         task_override: taskOverride || undefined,
+        parameters: { language },
       });
       setAnalysisResult(res);
     } catch (err: any) {
-      setErrorMessage(err.message || "Analysis execution failed.");
+      setErrorMessage(err.message || c.errFailed);
     } finally {
       setIsAnalyzing(false);
     }
@@ -139,7 +180,7 @@ function AnalyzeStudioContent() {
               {t("studio.title")}
             </h1>
             <span className="rounded-md bg-[#071426] dark:bg-cyan-500/15 border border-[#071426] dark:border-cyan-400/30 px-2.5 py-0.5 text-[10px] font-mono font-semibold text-cyan-300 uppercase tracking-wider">
-              Vision-Language Workspace
+              {c.badge}
             </span>
           </div>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">
@@ -178,8 +219,8 @@ function AnalyzeStudioContent() {
 
           <div className="rounded-xl border border-border bg-card p-4 shadow-soft">
             <ImageDropzone
-              label="Primary Satellite Raster"
-              sublabel="Optical RGB or Multispectral"
+              label={c.primaryLabel}
+              sublabel={c.primarySub}
               image={primaryImage}
               onImageUploaded={(img) => {
                 setPrimaryImage(img);
@@ -193,8 +234,8 @@ function AnalyzeStudioContent() {
 
           <div className="rounded-xl border border-border bg-card p-4 shadow-soft">
             <ImageDropzone
-              label="Secondary / Comparison Raster"
-              sublabel="Temporal T2 for change or SAR for radar fusion"
+              label={c.secondaryLabel}
+              sublabel={c.secondarySub}
               image={secondaryImage}
               onImageUploaded={(img) => {
                 setSecondaryImage(img);

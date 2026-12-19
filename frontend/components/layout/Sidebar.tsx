@@ -117,7 +117,7 @@ export function Sidebar({ isOpen, onClose, onSelectPreset }: SidebarProps) {
             <div className="relative flex h-8 w-8 items-center justify-center rounded-lg overflow-hidden shadow-sm border border-teal-500/30 flex-shrink-0">
               <Image 
                 src="/icon.svg" 
-                alt="SatQuery AI Icon" 
+                alt={t("brand.full")} 
                 width={32} 
                 height={32} 
                 className="h-full w-full object-cover" 
@@ -126,16 +126,16 @@ export function Sidebar({ isOpen, onClose, onSelectPreset }: SidebarProps) {
             <div className="min-w-0 flex-1">
               <div className="flex items-center space-x-1 leading-none">
                 <span className="font-bold tracking-tight text-xs text-foreground">SatQuery</span>
-                <span className="font-extrabold tracking-tight text-xs bg-gradient-to-r from-teal-600 to-cyan-500 bg-clip-text text-transparent">AI</span>
+                <span className="font-extrabold tracking-tight text-xs bg-gradient-to-r from-teal-600 to-cyan-500 bg-clip-text text-transparent">{t("brand.ai")}</span>
               </div>
-              <p className="text-[9px] font-medium text-muted-foreground truncate mt-0.5">Satellite Intelligence</p>
+              <p className="text-[9px] font-medium text-muted-foreground truncate mt-0.5">{t("brand.tagline")}</p>
             </div>
           </div>
 
           {/* Main Navigation */}
           <div className="space-y-1">
             <p className="px-3 pb-1 text-[10px] font-mono uppercase tracking-wider text-muted-foreground font-semibold">
-              Main Navigation
+              {t("nav.navigation")}
             </p>
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;

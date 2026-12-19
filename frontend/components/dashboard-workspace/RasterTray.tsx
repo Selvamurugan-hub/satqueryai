@@ -4,6 +4,7 @@ import React, { useRef, useState } from "react";
 import { Plus, Route, UploadCloud, X, Loader2 } from "lucide-react";
 import { ImageMetadata } from "@/types";
 import { uploadImage } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
 
 export const MAX_RASTER_BYTES = 50 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = [".png", ".jpg", ".jpeg", ".tif", ".tiff"];
@@ -53,6 +54,7 @@ export function RasterTray({
   onUploadFile,
   disabled = false,
 }: RasterTrayProps) {
+  const { t } = useLanguage();
   const primaryInputRef = useRef<HTMLInputElement>(null);
   const secondaryInputRef = useRef<HTMLInputElement>(null);
 
@@ -76,8 +78,8 @@ export function RasterTray({
     inputRef: React.RefObject<HTMLInputElement>
   ) => {
     const isUploading = uploadingSlot === slot;
-    const title = slot === "primary" ? "Primary" : "Secondary";
-    const opticalLabel = slot === "primary" ? "Optical · T1" : "Optical · T2";
+    const title = slot === "primary" ? t("ws.primary") : t("ws.secondary");
+    const opticalLabel = slot === "primary" ? t("ws.optical_t1") : t("ws.optical_t2");
 
     if (!raster) {
       return (
@@ -90,12 +92,12 @@ export function RasterTray({
           {isUploading ? (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-              <span>Uploading…</span>
+              <span>{t("ws.uploading")}</span>
             </>
           ) : (
             <>
               <Plus className="h-3.5 w-3.5" />
-              <span>{slot === "primary" ? "+ Add primary" : "+ Add secondary"}</span>
+              <span>{slot === "primary" ? t("ws.add_primary") : t("ws.add_secondary")}</span>
             </>
           )}
         </button>
@@ -139,8 +141,8 @@ export function RasterTray({
             className="mt-0.5 max-w-full rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
           >
             <option value="OPTICAL">{opticalLabel}</option>
-            <option value="SAR">SAR</option>
-            <option value="MULTISPECTRAL">Multispectral</option>
+            <option value="SAR">{t("ws.sar")}</option>
+            <option value="MULTISPECTRAL">{t("ws.multispectral")}</option>
           </select>
         </div>
       </div>
@@ -150,37 +152,37 @@ export function RasterTray({
   return (
     <div className="space-y-2.5">
       {/* Top row: Rasters label + Autonomous router pill */}
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-medium text-foreground">Rasters</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[13px] font-medium text-foreground">{t("ws.rasters")}</span>
         <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-[12px] font-normal text-foreground">
           <Route className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
           <select
-            aria-label="Analysis router mode"
+            aria-label={t("ws.router_auto")}
             value={taskOverride}
             onChange={(e) => onTaskOverrideChange(e.target.value)}
             disabled={disabled}
             className="bg-transparent text-[12px] font-normal text-foreground focus:outline-none cursor-pointer"
           >
             <option value="" className="bg-popover text-popover-foreground">
-              Autonomous router
+              {t("ws.router_auto")}
             </option>
             <option value="CHANGE_DETECTION" className="bg-popover text-popover-foreground">
-              Change detection
+              {t("ws.router_change")}
             </option>
             <option value="OPTICAL_SAR_ANALYSIS" className="bg-popover text-popover-foreground">
-              Optical + SAR
+              {t("ws.router_optical_sar")}
             </option>
             <option value="CROSS_SENSOR" className="bg-popover text-popover-foreground">
-              Cross-sensor
+              {t("ws.router_cross_sensor")}
             </option>
             <option value="SINGLE_IMAGE_ANALYSIS" className="bg-popover text-popover-foreground">
-              Single raster
+              {t("ws.router_single")}
             </option>
             <option value="OBJECT_LOCALIZATION" className="bg-popover text-popover-foreground">
-              Localization
+              {t("ws.router_localization")}
             </option>
             <option value="VISUAL_QUESTION_ANSWERING" className="bg-popover text-popover-foreground">
-              VQA
+              {t("ws.router_vqa")}
             </option>
           </select>
         </div>
@@ -217,7 +219,7 @@ export function RasterTray({
         className="flex w-full items-center gap-2 rounded-lg border border-dashed border-border bg-background/60 px-3 py-2 text-left text-[11px] font-normal text-muted-foreground hover:border-primary/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors motion-reduce:transition-none"
       >
         <UploadCloud className="h-3.5 w-3.5 text-primary flex-shrink-0" />
-        <span>Drop PNG, JPG, TIFF or GeoTIFF anywhere here · max 50 MB</span>
+        <span>{t("ws.drop_hint")}</span>
       </button>
 
       <input

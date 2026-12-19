@@ -23,6 +23,70 @@ import {
 } from "lucide-react";
 import { StacSceneItem } from "@/types";
 import { getStacJobStatus, importStacScene, searchStacScenes } from "@/lib/api";
+import { useLanguage, type Language } from "@/lib/i18n";
+
+const STAC_COPY: Record<Language, any> = {
+  en: {
+    paramsTitle: "AOI & Sensor Parameters",
+    sampleBtn: "Coimbatore (~11°N, 77°E)",
+    note: "Near-real-time Sentinel imagery (hours to ~1 day latency, ~5-day Sentinel-2 revisit — not live).",
+    sensorLabel: "Satellite Sensor",
+    s2Optical: "Sentinel-2 Optical",
+    s1Sar: "Sentinel-1 SAR",
+    startDate: "Start Date",
+    endDate: "End Date",
+    maxCloud: "Max Cloud Cover",
+    sarNote: "SAR radar penetrates cloud cover — cloud filter disabled.",
+    selectedAoi: "Selected AOI Window",
+    clear: "Clear",
+    validAoi: "(Valid AOI)",
+    outsideIndia: "(Outside India [68, 6, 98, 37])",
+    tooLarge: "(Exceeds 15 km × 15 km max)",
+    drawHint: "Use the rectangle tool (top-right of map) to draw an AOI up to 15 km × 15 km inside India.",
+    searching: "Searching...",
+    searchBtn: "Search STAC Scenes",
+  },
+  hi: {
+    paramsTitle: "रुचि क्षेत्र और सेंसर मापदंड",
+    sampleBtn: "कोयंबटूर नमूना क्षेत्र",
+    note: "लगभग वास्तविक-समय सेंटिनल उपग्रह छवियाँ (कुछ घंटों से ~1 दिन की देरी)।",
+    sensorLabel: "उपग्रह सेंसर",
+    s2Optical: "सेंटिनल-2 ऑप्टिकल",
+    s1Sar: "सेंटिनल-1 एसएआर",
+    startDate: "प्रारंभ तिथि",
+    endDate: "समाप्ति तिथि",
+    maxCloud: "अधिकतम बादल आवरण",
+    sarNote: "एसएआर रडार बादलों के पार देखता है — बादल फ़िल्टर बंद है।",
+    selectedAoi: "चयनित रुचि क्षेत्र",
+    clear: "साफ़ करें",
+    validAoi: "(मान्य क्षेत्र)",
+    outsideIndia: "(भारत सीमा से बाहर)",
+    tooLarge: "(15 कि.मी. × 15 कि.मी. से अधिक)",
+    drawHint: "मानचित्र पर 15 कि.मी. × 15 कि.मी. तक का आयत बनाएँ।",
+    searching: "खोज जारी है...",
+    searchBtn: "उपग्रह दृश्य खोजें",
+  },
+  te: {
+    paramsTitle: "ఆసక్తి ప్రాంతం & సెన్సార్ పారామితులు",
+    sampleBtn: "కోయంబత్తూర్ నమూనా ప్రాంతం",
+    note: "సమీప రియల్-టైమ్ సెంటినెల్ ఉపగ్రహ చిత్రాలు (కొన్ని గంటల నుండి ~1 రోజు ఆలస్యం).",
+    sensorLabel: "ఉపగ్రహ సెన్సార్",
+    s2Optical: "సెంటినెల్-2 ఆప్టికల్",
+    s1Sar: "సెంటినెల్-1 ఎస్ఏఆర్",
+    startDate: "ప్రారంభ తేదీ",
+    endDate: "ముగింపు తేదీ",
+    maxCloud: "గరిష్ట మేఘావృతం",
+    sarNote: "ఎస్ఏఆర్ రాడార్ మేఘాల గుండా చూస్తుంది — మేఘ ఫిల్టర్ నిలిపివేయబడింది.",
+    selectedAoi: "ఎంచుకున్న ఆసక్తి ప్రాంతం",
+    clear: "శుభ్రం చేయి",
+    validAoi: "(చెల్లుబాటు అయ్యే ప్రాంతం)",
+    outsideIndia: "(భారత సరిహద్దు వెలుపల)",
+    tooLarge: "(15 కి.మీ. × 15 కి.మీ. కంటే ఎక్కువ)",
+    drawHint: "మ్యాప్‌లో 15 కి.మీ. × 15 కి.మీ. వరకు దీర్ఘచతురస్రాన్ని గీయండి.",
+    searching: "వెతుకుతోంది...",
+    searchBtn: "ఉపగ్రహ దృశ్యాలను వెతకండి",
+  },
+};
 
 type BBox = AoiBBox;
 
@@ -39,6 +103,8 @@ function defaultDateRange() {
 }
 
 export function StacSearchPanel() {
+  const { language } = useLanguage();
+  const c = STAC_COPY[language];
   const router = useRouter();
   const initialDates = useMemo(() => defaultDateRange(), []);
 
@@ -171,7 +237,7 @@ export function StacSearchPanel() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Satellite className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
-                <h2 className="text-sm font-bold text-foreground">AOI &amp; Sensor Parameters</h2>
+                <h2 className="text-sm font-bold text-foreground">{c.paramsTitle}</h2>
               </div>
               <button
                 type="button"
@@ -179,17 +245,17 @@ export function StacSearchPanel() {
                 className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/20 transition-colors"
               >
                 <MapPin className="h-3 w-3" />
-                <span>Coimbatore (~11°N, 77°E)</span>
+                <span>{c.sampleBtn}</span>
               </button>
             </div>
 
             <p className="rounded-lg border border-border bg-secondary/40 px-3 py-2 text-[11px] text-muted-foreground">
-              Near-real-time Sentinel imagery (hours to ~1 day latency, ~5-day Sentinel-2 revisit — not live).
+              {c.note}
             </p>
 
             {/* Sensor Toggle */}
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold text-foreground block">Satellite Sensor</label>
+              <label className="text-[11px] font-semibold text-foreground block">{c.sensorLabel}</label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -201,7 +267,7 @@ export function StacSearchPanel() {
                   }`}
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>Sentinel-2 Optical</span>
+                  <span>{c.s2Optical}</span>
                 </button>
                 <button
                   type="button"
@@ -213,7 +279,7 @@ export function StacSearchPanel() {
                   }`}
                 >
                   <Radar className="h-3.5 w-3.5" />
-                  <span>Sentinel-1 SAR</span>
+                  <span>{c.s1Sar}</span>
                 </button>
               </div>
             </div>
@@ -223,7 +289,7 @@ export function StacSearchPanel() {
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-foreground flex items-center gap-1">
                   <Calendar className="h-3 w-3 text-muted-foreground" />
-                  Start Date
+                  {c.startDate}
                 </label>
                 <input
                   type="date"
@@ -235,7 +301,7 @@ export function StacSearchPanel() {
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-foreground flex items-center gap-1">
                   <Calendar className="h-3 w-3 text-muted-foreground" />
-                  End Date
+                  {c.endDate}
                 </label>
                 <input
                   type="date"
@@ -252,7 +318,7 @@ export function StacSearchPanel() {
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-semibold text-foreground flex items-center gap-1">
                     <Cloud className="h-3.5 w-3.5 text-muted-foreground" />
-                    Max Cloud Cover
+                    {c.maxCloud}
                   </span>
                   <span className="font-mono font-bold text-cyan-600 dark:text-cyan-400">{cloudMax}%</span>
                 </div>
@@ -267,7 +333,7 @@ export function StacSearchPanel() {
               </div>
             ) : (
               <p className="text-[11px] text-muted-foreground font-mono">
-                SAR radar penetrates cloud cover — cloud filter disabled.
+                {c.sarNote}
               </p>
             )}
 
@@ -276,7 +342,7 @@ export function StacSearchPanel() {
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[10px] uppercase text-muted-foreground flex items-center gap-1">
                   <Compass className="h-3 w-3" />
-                  Selected AOI Window
+                  {c.selectedAoi}
                 </span>
                 {bbox && (
                   <button
@@ -285,7 +351,7 @@ export function StacSearchPanel() {
                     className="text-[10px] text-muted-foreground hover:text-rose-500 flex items-center gap-0.5"
                   >
                     <Trash2 className="h-3 w-3" />
-                    Clear
+                    {c.clear}
                   </button>
                 )}
               </div>
@@ -301,15 +367,15 @@ export function StacSearchPanel() {
                   >
                     {metrics.widthKm.toFixed(2)} km × {metrics.heightKm.toFixed(2)} km{" "}
                     {!metrics.insideIndia
-                      ? "(Outside India [68, 6, 98, 37])"
+                      ? c.outsideIndia
                       : !metrics.sizeOk
-                      ? "(Exceeds 15 km × 15 km max)"
-                      : "(Valid AOI)"}
+                      ? c.tooLarge
+                      : c.validAoi}
                   </p>
                 </>
               ) : (
                 <p className="text-[11px] text-muted-foreground">
-                  Use the rectangle tool (top-right of map) to draw an AOI up to 15 km × 15 km inside India.
+                  {c.drawHint}
                 </p>
               )}
             </div>

@@ -16,8 +16,10 @@ import {
 import { HistoryItem } from "@/types";
 import { fetchAnalyses, getReportDownloadUrl } from "@/lib/api";
 import { formatTaskName } from "@/lib/utils";
+import { useLanguage } from "@/lib/i18n";
 
 export default function ReportsPage() {
+  const { t } = useLanguage();
   const [reports, setReports] = useState<HistoryItem[]>([]);
   const [filteredReports, setFilteredReports] = useState<HistoryItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -56,10 +58,10 @@ export default function ReportsPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <FileText className="h-6 w-6 text-primary" />
-            Intelligence PDF Reports Catalog
+            {t("reports.title")}
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
-            Download and inspect publication-ready remote sensing intelligence dossiers.
+            {t("reports.subtitle")}
           </p>
         </div>
 
@@ -69,7 +71,7 @@ export default function ReportsPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search reports..."
+            placeholder={t("reports.search_placeholder")}
             className="w-full rounded-xl border border-border bg-card pl-9 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500/20 shadow-soft"
           />
         </div>
@@ -78,7 +80,7 @@ export default function ReportsPage() {
       {isLoading ? (
         <div className="flex h-64 items-center justify-center space-x-2 text-xs text-primary">
           <Loader2 className="h-5 w-5 animate-spin" />
-          <span>Scanning report repository...</span>
+          <span>{t("reports.loading")}</span>
         </div>
       ) : filteredReports.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -128,13 +130,13 @@ export default function ReportsPage() {
                   className="flex-1 flex items-center justify-center space-x-1.5 rounded-xl bg-[#071426] dark:bg-cyan-500 dark:text-[#071426] px-3 py-2 text-xs font-bold text-white shadow-md shadow-teal-600/20 hover:bg-[#0d213d] dark:hover:bg-cyan-400 transition-all hover:scale-[1.01]"
                 >
                   <FileDown className="h-3.5 w-3.5" />
-                  <span>Download PDF Report</span>
+                  <span>{t("reports.download")}</span>
                 </a>
 
                 <Link
                   href={`/analyze?id=${report.id}`}
                   className="flex items-center justify-center rounded-xl bg-secondary px-3 py-2 text-xs font-bold text-foreground hover:bg-secondary/80 transition-all shadow-sm"
-                  title="Inspect in Studio"
+                  title={t("reports.open_studio")}
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                 </Link>
@@ -145,15 +147,15 @@ export default function ReportsPage() {
       ) : (
         <div className="rounded-xl border border-dashed border-border bg-card p-12 text-center shadow-soft">
           <FileText className="mx-auto h-8 w-8 text-muted-foreground mb-2" />
-          <h3 className="text-sm font-bold text-foreground">No reports found</h3>
+          <h3 className="text-sm font-bold text-foreground">{t("reports.empty")}</h3>
           <p className="text-xs text-muted-foreground mt-1 mb-4">
-            Execute any satellite query in the Studio to automatically generate a downloadable PDF dossier.
+            {t("reports.subtitle")}
           </p>
           <Link
             href="/analyze"
             className="inline-flex items-center space-x-2 rounded-xl bg-[#071426] dark:bg-cyan-500 dark:text-[#071426] px-4 py-2 text-xs font-bold text-white shadow-md"
           >
-            <span>Launch Analysis Studio</span>
+            <span>{t("dash.open_studio")}</span>
           </Link>
         </div>
       )}

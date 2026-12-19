@@ -3,6 +3,7 @@
 import React from "react";
 import { BarChart3, PieChart, Activity, Layers, TrendingUp } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, AreaChart, Area } from "recharts";
+import { useLanguage } from "@/lib/i18n";
 
 interface StatisticsPanelProps {
   statistics: Record<string, any>;
@@ -10,6 +11,7 @@ interface StatisticsPanelProps {
 }
 
 export function StatisticsPanel({ statistics, taskType }: StatisticsPanelProps) {
+  const { t } = useLanguage();
   if (!statistics || Object.keys(statistics).length === 0) return null;
 
   let chartData: Array<{ name: string; value: number; color: string }> = [];
@@ -44,9 +46,9 @@ export function StatisticsPanel({ statistics, taskType }: StatisticsPanelProps) 
       <div className="flex items-center justify-between">
         <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
           <BarChart3 className="h-4 w-4 text-primary" />
-          Quantitative Spectral & Spatial Metrics
+          {t("stats.title")}
         </span>
-        <span className="text-[10px] font-mono text-muted-foreground">Calibrated Output</span>
+        <span className="text-[10px] font-mono text-muted-foreground">{t("stats.calibrated")}</span>
       </div>
 
       {/* Recharts Visualization */}

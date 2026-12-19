@@ -1,3 +1,4 @@
+import re
 import time
 from typing import Dict, Any, Optional
 from pathlib import Path
@@ -11,6 +12,124 @@ import backend.app.analysis.optical_sar
 import backend.app.analysis.cross_sensor
 import backend.app.analysis.localization
 import backend.app.analysis.vqa
+
+def _detect_language(query: str, parameters: Optional[Dict[str, Any]] = None) -> str:
+    """Detect query language from script (hi/te) or explicit parameters['language']."""
+    if parameters and parameters.get("language") in ("hi", "te", "en"):
+        return parameters["language"]
+    text = query or ""
+    if re.search(r"[\u0900-\u097F]", text):
+        return "hi"
+    if re.search(r"[\u0C00-\u0C7F]", text):
+        return "te"
+    return "en"
+
+
+def _localize_result(result: Dict[str, Any], task_type: str, lang: str) -> None:
+    """Localize answer text and confidence label to Hindi or Telugu using exact computed stats."""
+    if lang not in ("hi", "te"):
+        return
+    stats = result.get("statistics") or {}
+    changed_pct = stats.get("changed_area_percentage")
+    if changed_pct is None:
+        changed_pct = stats.get("change_percentage")
+    veg_loss = stats.get("vegetation_loss_pct")
+    veg_gain = stats.get("vegetation_gain_pct")
+    urban_pct = stats.get("urban_expansion_pct") or stats.get("built_up_change_pct")
+    water_pct = stats.get("water_percentage") or stats.get("water_area_pct")
+    clusters = stats.get("major_change_clusters") or stats.get("num_regions")
+    conf = result.get("confidence")
+    conf_pct = f"{int(round(conf * 100))}%" if isinstance(conf, (int, float)) else ""
+
+    if lang == "hi":
+        if task_type == "CHANGE_DETECTION":
+            parts = []
+            if changed_pct is not None:
+                parts.append(f"दोनों उपग्रह छवियों की तुलना में लगभग {changed_pct}% क्षेत्र में परिवर्तन पाया गया।")
+            else:
+                parts.append("दोनों उपग्रह छवियों का परिवर्तन विश्लेषण पूरा हुआ।")
+            if urban_pct is not None:
+                parts.append(f"शहरी / संरचनात्मक परिवर्तन: {urban_pct}%।")
+            if veg_loss is not None:
+                parts.append(f"वनस्पति में कमी: {veg_loss}%।")
+            if veg_gain is not None:
+                parts.append(f"वनस्पति में वृद्धि: {veg_gain}%।")
+            if clusters is not None:
+                parts.append(f"कुल प्रमुख परिवर्तन समूह: {clusters}।")
+            if conf_pct:
+                parts.append(f"विश्वसनीयता: {conf_pct}।")
+            result["natural_language_answer"] = " ".join(parts)
+            result["confidence_label"] = "उच्च विश्वसनीयता (गणितीय संकेत और संरचनात्मक सत्यापन)"
+        elif task_type == "OBJECT_LOCALIZATION":
+            parts = ["छवि में लक्षित क्षेत्रों की पहचान पूरी हुई।"]
+            if water_pct is not None:
+                parts.append(f"जल क्षेत्र अनुपात: {water_pct}%।")
+            if clusters is not None:
+                parts.append(f"चिह्नित क्षेत्र: {clusters}।")
+            if conf_pct:
+                parts.append(f"विश्वसनीयता: {conf_pct}।")
+            result["natural_language_answer"] = " ".join(parts)
+            result["confidence_label"] = "उच्च विश्वसनीयता (स्थानिक पहचान)"
+        elif task_type == "OPTICAL_SAR_ANALYSIS" or task_type == "CROSS_SENSOR":
+            result["natural_language_answer"] = (
+                f"ऑप्टिकल और एसएआर रडार छवियों का संयुक्त विश्लेषण पूरा हुआ। "
+                f"{f'विश्वसनीयता: {conf_pct}।' if conf_pct else ''}"
+            ).strip()
+            result["confidence_label"] = "उच्च विश्वसनीयता (ऑप्टिकल + एसएआर संलयन)"
+        else:
+            parts = ["उपग्रह छवि का विश्लेषण पूरा हुआ।"]
+            if water_pct is not None:
+                parts.append(f"जल क्षेत्र: {water_pct}%।")
+            if conf_pct:
+                parts.append(f"विश्वसनीयता: {conf_pct}।")
+            result["natural_language_answer"] = " ".join(parts)
+            result["confidence_label"] = "उच्च विश्वसनीयता (स्पेक्ट्रल विश्लेषण)"
+        result["key_findings"] = [result["natural_language_answer"]]
+    elif lang == "te":
+        if task_type == "CHANGE_DETECTION":
+            parts = []
+            if changed_pct is not None:
+                parts.append(f"రెండు ఉపగ్రహ చిత్రాల పోలికలో సుమారు {changed_pct}% ప్రాంతంలో మార్పు గుర్తించబడింది.")
+            else:
+                parts.append("రెండు ఉపగ్రహ చిత్రాల మార్పు విశ్లేషణ పూర్తయింది.")
+            if urban_pct is not None:
+                parts.append(f"పట్టణ / నిర్మాణ మార్పు: {urban_pct}%.")
+            if veg_loss is not None:
+                parts.append(f"వృక్షసంపద తగ్గుదల: {veg_loss}%.")
+            if veg_gain is not None:
+                parts.append(f"వృక్షసంపద పెరుగుదల: {veg_gain}%.")
+            if clusters is not None:
+                parts.append(f"ప్రధాన మార్పు సమూహాలు: {clusters}.")
+            if conf_pct:
+                parts.append(f"విశ్వసనీయత: {conf_pct}.")
+            result["natural_language_answer"] = " ".join(parts)
+            result["confidence_label"] = "అధిక విశ్వసనీయత (గణిత సంకేతం మరియు నిర్మాణ ధృవీకరణ)"
+        elif task_type == "OBJECT_LOCALIZATION":
+            parts = ["చిత్రంలో లక్ష్య ప్రాంతాల గుర్తింపు పూర్తయింది."]
+            if water_pct is not None:
+                parts.append(f"నీటి ప్రాంత శాతం: {water_pct}%.")
+            if clusters is not None:
+                parts.append(f"గుర్తించిన ప్రాంతాలు: {clusters}.")
+            if conf_pct:
+                parts.append(f"విశ్వసనీయత: {conf_pct}.")
+            result["natural_language_answer"] = " ".join(parts)
+            result["confidence_label"] = "అధిక విశ్వసనీయత (స్థానిక గుర్తింపు)"
+        elif task_type == "OPTICAL_SAR_ANALYSIS" or task_type == "CROSS_SENSOR":
+            result["natural_language_answer"] = (
+                f"ఆప్టికల్ మరియు ఎస్ఏఆర్ రాడార్ చిత్రాల ఉమ్మడి విశ్లేషణ పూర్తయింది. "
+                f"{f'విశ్వసనీయత: {conf_pct}.' if conf_pct else ''}"
+            ).strip()
+            result["confidence_label"] = "అధిక విశ్వసనీయత (ఆప్టికల్ + ఎస్ఏఆర్ సమ్మేళనం)"
+        else:
+            parts = ["ఉపగ్రహ చిత్ర విశ్లేషణ పూర్తయింది."]
+            if water_pct is not None:
+                parts.append(f"నీటి ప్రాంతం: {water_pct}%.")
+            if conf_pct:
+                parts.append(f"విశ్వసనీయత: {conf_pct}.")
+            result["natural_language_answer"] = " ".join(parts)
+            result["confidence_label"] = "అధిక విశ్వసనీయత (స్పెక్ట్రల్ విశ్లేషణ)"
+        result["key_findings"] = [result["natural_language_answer"]]
+
 
 class AgentController:
     """
@@ -52,17 +171,33 @@ class AgentController:
             task_override=task_override
         )
 
+        lang = _detect_language(query, parameters)
+
         if task_type == "UNSUPPORTED":
             elapsed_time = round(time.time() - start_time, 3)
-            refusal_msg = (
-                "I can only answer questions about satellite imagery: "
-                "land cover, water, buildings, vegetation and change over time."
-            )
+            if lang == "hi":
+                refusal_msg = (
+                    "मैं केवल उपग्रह छवियों से जुड़े प्रश्नों का उत्तर दे सकता हूँ: "
+                    "भूमि आवरण, जल, इमारतें, वनस्पति और समय के साथ बदलाव।"
+                )
+                conf_label = "दायरे से बाहर"
+            elif lang == "te":
+                refusal_msg = (
+                    "నేను కేవలం ఉపగ్రహ చిత్రాలకు సంబంధించిన ప్రశ్నలకు మాత్రమే సమాధానం ఇవ్వగలను: "
+                    "భూ కవచం, నీరు, భవనాలు, వృక్షసంపద మరియు కాలక్రమేణా మార్పులు."
+                )
+                conf_label = "పరిధికి వెలుపల"
+            else:
+                refusal_msg = (
+                    "I can only answer questions about satellite imagery: "
+                    "land cover, water, buildings, vegetation and change over time."
+                )
+                conf_label = "Out of Scope"
             return {
                 "task_type": "UNSUPPORTED",
                 "natural_language_answer": refusal_msg,
                 "confidence": 0.0,
-                "confidence_label": "Out of Scope",
+                "confidence_label": conf_label,
                 "confidence_rationale": "The query does not pertain to satellite or remote-sensing imagery analysis.",
                 "is_baseline": True,
                 "key_findings": [
@@ -183,6 +318,9 @@ class AgentController:
                 result["natural_language_answer"] = f"Primary image: {ans}"
             result.setdefault("statistics", {})["analyzed_image"] = "Primary image"
             result.setdefault("provenance", {})["used_primary_only"] = True
+
+        # Localize final answer to Hindi or Telugu if the prompt was in that language
+        _localize_result(result, task_type, lang)
 
         # 6. Format Execution Summary
         execution_summary = {

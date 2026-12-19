@@ -97,9 +97,15 @@ export function speakText(
 
   const found = pickAndSpeak();
   if (!found && language !== "en") {
+    const msg =
+      language === "hi"
+        ? `इस डिवाइस पर ${targetLang} आवाज़ इंस्टॉल नहीं है; ब्राउज़र की डिफ़ॉल्ट आवाज़ उपयोग हो रही है।`
+        : language === "te"
+        ? `ఈ పరికరంలో ${targetLang} వాయిస్ ఇన్‌స్టాల్ చేయబడలేదు; బ్రౌజర్ డిఫాల్ట్ వాయిస్ ఉపయోగించబడుతోంది.`
+        : `No ${targetLang} OS voice installed; using browser default voice.`;
     return {
       ok: true,
-      fallbackMessage: `No ${targetLang} OS voice installed; using browser default voice.`,
+      fallbackMessage: msg,
     };
   }
   return { ok: true };

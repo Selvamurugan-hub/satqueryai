@@ -22,6 +22,64 @@ import { AnalysisResponse } from "@/types";
 import { getReportDownloadUrl, runCrossSensorIntelligence } from "@/lib/api";
 import { AoiBBox, AoiMapPicker, measureAoiBbox } from "@/components/stac/AoiMapPicker";
 import { ComparisonSlider } from "@/components/analyze/ComparisonSlider";
+import { useLanguage, type Language } from "@/lib/i18n";
+
+const CS_COPY: Record<Language, any> = {
+  en: {
+    pairingTitle: "Near-Real-Time Pair Pairing",
+    sampleBtn: "Coimbatore (~11°N, 77°E)",
+    notePrefix: "Pairs near-real-time Sentinel-2 optical data with the nearest Sentinel-1 SAR RTC scene within",
+    days: "days",
+    targetDate: "Target Date",
+    maxGap: "Max Sensor Gap (days)",
+    maxCloud: "Max S2 Cloud Cover",
+    aoiBox: "AOI Bounding Box",
+    drawHint: "Draw a rectangle on the map or select Coimbatore.",
+    running: "Pairing & Running Lee + Kappa Fusion...",
+    runBtn: "Run Cross-Sensor Analysis",
+    optTitle: "Optical (Sentinel-2)",
+    optEmpty: "No optical scene paired yet.",
+    sarTitle: "SAR (Sentinel-1)",
+    sarEmpty: "No SAR scene paired yet.",
+    swipeLabel: "Optical / SAR Swipe",
+  },
+  hi: {
+    pairingTitle: "सेंटिनल युग्म संलयन",
+    sampleBtn: "कोयंबटूर नमूना क्षेत्र",
+    notePrefix: "सेंटिनल-2 ऑप्टिकल डेटा को निकटतम सेंटिनल-1 एसएआर दृश्य के साथ जोड़ता है:",
+    days: "दिन",
+    targetDate: "लक्ष्य तिथि",
+    maxGap: "अधिकतम अंतराल (दिन)",
+    maxCloud: "अधिकतम बादल आवरण",
+    aoiBox: "रुचि क्षेत्र सीमांकन",
+    drawHint: "मानचित्र पर आयत बनाएँ या कोयंबटूर चुनें।",
+    running: "संलयन विश्लेषण चल रहा है...",
+    runBtn: "क्रॉस-सेंसर विश्लेषण चलाएँ",
+    optTitle: "ऑप्टिकल (सेंटिनल-2)",
+    optEmpty: "अभी कोई ऑप्टिकल दृश्य नहीं जुड़ा है।",
+    sarTitle: "एसएआर (सेंटिनल-1)",
+    sarEmpty: "अभी कोई एसएआर दृश्य नहीं जुड़ा है।",
+    swipeLabel: "ऑप्टिकल / एसएआर स्वाइप",
+  },
+  te: {
+    pairingTitle: "సెంటినెల్ జత కలయిక",
+    sampleBtn: "కోయంబత్తూర్ నమూనా ప్రాంతం",
+    notePrefix: "సెంటినెల్-2 ఆప్టికల్ డేటాను సమీప సెంటినెల్-1 ఎస్ఏఆర్ దృశ్యంతో జత చేస్తుంది:",
+    days: "రోజులు",
+    targetDate: "లక్ష్య తేదీ",
+    maxGap: "గరిష్ట సెన్సార్ వ్యత్యాసం (రోజులు)",
+    maxCloud: "గరిష్ట మేఘావృతం",
+    aoiBox: "ఆసక్తి ప్రాంత సరిహద్దు",
+    drawHint: "మ్యాప్‌లో దీర్ఘచతురస్రం గీయండి లేదా కోయంబత్తూర్ ఎంచుకోండి.",
+    running: "సమ్మేళన విశ్లేషణ జరుగుతోంది...",
+    runBtn: "క్రాస్-సెన్సార్ విశ్లేషణ అమలు చేయండి",
+    optTitle: "ఆప్టికల్ (సెంటినెల్-2)",
+    optEmpty: "ఇంకా ఆప్టికల్ దృశ్యం జత చేయబడలేదు.",
+    sarTitle: "ఎస్ఏఆర్ (సెంటినెల్-1)",
+    sarEmpty: "ఇంకా ఎస్ఏఆర్ దృశ్యం జత చేయబడలేదు.",
+    swipeLabel: "ఆప్టికల్ / ఎస్ఏఆర్ స్వైప్",
+  },
+};
 
 function defaultTargetDate(): string {
   const d = new Date();
@@ -30,6 +88,8 @@ function defaultTargetDate(): string {
 }
 
 export function CrossSensorWorkspace() {
+  const { language } = useLanguage();
+  const c = CS_COPY[language];
   const [bbox, setBbox] = useState<AoiBBox | null>(null);
   const [flyTarget, setFlyTarget] = useState<{ lat: number; lon: number; zoom: number; nonce: number } | null>(null);
   const [targetDate, setTargetDate] = useState<string>(() => defaultTargetDate());
@@ -108,7 +168,7 @@ export function CrossSensorWorkspace() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Radar className="h-4 w-4 text-cyan-500" />
-                <h2 className="text-sm font-bold text-foreground">Near-Real-Time Pair Pairing</h2>
+                <h2 className="text-sm font-bold text-foreground">{c.pairingTitle}</h2>
               </div>
               <button
                 type="button"
@@ -116,19 +176,19 @@ export function CrossSensorWorkspace() {
                 className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/20"
               >
                 <MapPin className="h-3 w-3" />
-                <span>Coimbatore (~11°N, 77°E)</span>
+                <span>{c.sampleBtn}</span>
               </button>
             </div>
 
             <p className="text-[11px] text-muted-foreground rounded-lg border border-border bg-secondary/30 px-3 py-2">
-              Pairs near-real-time Sentinel-2 optical data with the nearest Sentinel-1 SAR RTC scene within ±{maxGapDays} days.
+              {c.notePrefix} ±{maxGapDays} {c.days}.
             </p>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-foreground flex items-center gap-1">
                   <Calendar className="h-3 w-3 text-muted-foreground" />
-                  Target Date
+                  {c.targetDate}
                 </label>
                 <input
                   type="date"
@@ -139,7 +199,7 @@ export function CrossSensorWorkspace() {
               </div>
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-foreground">
-                  Max Sensor Gap (days)
+                  {c.maxGap}
                 </label>
                 <input
                   type="number"
@@ -156,7 +216,7 @@ export function CrossSensorWorkspace() {
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-semibold text-foreground flex items-center gap-1">
                   <Cloud className="h-3.5 w-3.5 text-muted-foreground" />
-                  Max S2 Cloud Cover
+                  {c.maxCloud}
                 </span>
                 <span className="font-mono font-bold text-cyan-600 dark:text-cyan-400">{cloudMax}%</span>
               </div>
@@ -173,7 +233,7 @@ export function CrossSensorWorkspace() {
             <div className="rounded-lg border border-border bg-secondary/30 p-2.5 text-xs space-y-1">
               <span className="font-mono text-[10px] uppercase text-muted-foreground flex items-center gap-1">
                 <Compass className="h-3 w-3" />
-                AOI Bounding Box
+                {c.aoiBox}
               </span>
               {bbox && metrics ? (
                 <>
@@ -183,7 +243,7 @@ export function CrossSensorWorkspace() {
                   </p>
                 </>
               ) : (
-                <p className="text-[11px] text-muted-foreground">Draw a rectangle on the map or select Coimbatore.</p>
+                <p className="text-[11px] text-muted-foreground">{c.drawHint}</p>
               )}
             </div>
 
@@ -196,12 +256,12 @@ export function CrossSensorWorkspace() {
               {isRunning ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Pairing &amp; Running Lee + Kappa Fusion...</span>
+                  <span>{c.running}</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  <span>Run Cross-Sensor Analysis</span>
+                  <span>{c.runBtn}</span>
                 </>
               )}
             </button>
@@ -217,7 +277,7 @@ export function CrossSensorWorkspace() {
               >
                 <span className="flex items-center gap-1.5">
                   <Satellite className="h-3.5 w-3.5 text-cyan-500" />
-                  Optical (Sentinel-2)
+                  {c.optTitle}
                 </span>
                 {opticalPaneOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
               </button>
@@ -231,7 +291,7 @@ export function CrossSensorWorkspace() {
                       <p>Pair Gap: {stats.gap_days ?? "N/A"} days</p>
                     </>
                   ) : (
-                    <p>No optical scene paired yet.</p>
+                    <p>{c.optEmpty}</p>
                   )}
                 </div>
               )}
@@ -245,7 +305,7 @@ export function CrossSensorWorkspace() {
               >
                 <span className="flex items-center gap-1.5">
                   <Radar className="h-3.5 w-3.5 text-amber-500" />
-                  SAR (Sentinel-1)
+                  {c.sarTitle}
                 </span>
                 {sarPaneOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
               </button>
@@ -259,7 +319,7 @@ export function CrossSensorWorkspace() {
                       <p>Pair Gap: {stats.gap_days ?? "N/A"} days</p>
                     </>
                   ) : (
-                    <p>No SAR scene paired yet.</p>
+                    <p>{c.sarEmpty}</p>
                   )}
                 </div>
               )}
@@ -293,7 +353,7 @@ export function CrossSensorWorkspace() {
                 }`}
               >
                 <Sliders className="h-3.5 w-3.5" />
-                <span>Optical / SAR Swipe</span>
+                <span>{c.swipeLabel}</span>
               </button>
               {result.visual_evidences.map((ev, idx) => (
                 <button

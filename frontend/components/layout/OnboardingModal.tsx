@@ -66,7 +66,7 @@ export function OnboardingModal({ forceOpen = false, onClose }: OnboardingModalP
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
             <Sparkles className="h-4 w-4" />
-            <span>SatQuery AI ({step + 1}/{steps.length})</span>
+            <span>{t("brand.full")} ({step + 1}/{steps.length})</span>
           </span>
           <button
             type="button"

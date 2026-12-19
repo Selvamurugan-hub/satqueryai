@@ -23,22 +23,23 @@ import {
 } from "@/lib/utils";
 import { CanvasRegion, CanvasViewMode, WorkspaceMetrics } from "./types";
 import { MetricsRow } from "./MetricsRow";
+import { useLanguage } from "@/lib/i18n";
 
 const EMPTY_PRESETS = [
   {
     key: "disaster_flood",
-    title: "Flood mapping",
-    subtitle: "Inundation extent & water mask",
+    titleKey: "canvas.preset_flood",
+    subtitleKey: "canvas.preset_flood_sub",
   },
   {
     key: "deforestation",
-    title: "Deforestation",
-    subtitle: "Canopy loss & clearing boxes",
+    titleKey: "canvas.preset_deforest",
+    subtitleKey: "canvas.preset_deforest_sub",
   },
   {
     key: "urban_expansion",
-    title: "Urban growth",
-    subtitle: "Built-up expansion T1 vs T2",
+    titleKey: "canvas.preset_urban",
+    subtitleKey: "canvas.preset_urban_sub",
   },
 ];
 
@@ -81,6 +82,7 @@ export function SwipeCanvas({
   onPresetRun,
   loadingPresetKey,
 }: SwipeCanvasProps) {
+  const { t } = useLanguage();
   const [sliderPos, setSliderPos] = useState(50);
   const [isDragging, setIsDragging] = useState(false);
   const [activeLayerIdx, setActiveLayerIdx] = useState(0);
@@ -156,10 +158,10 @@ export function SwipeCanvas({
   };
 
   const tabs: { id: CanvasViewMode; label: string }[] = [
-    { id: "swipe", label: "Swipe" },
-    { id: "change_map", label: "Change map" },
-    { id: "side_by_side", label: "Side by side" },
-    { id: "sar", label: "SAR" },
+    { id: "swipe", label: t("canvas.tab_swipe") },
+    { id: "change_map", label: t("canvas.tab_change_map") },
+    { id: "side_by_side", label: t("canvas.tab_side_by_side") },
+    { id: "sar", label: t("canvas.tab_sar") },
   ];
 
   const visibleRegions = showAllRegions ? regions : regions.slice(0, 20);
@@ -195,7 +197,7 @@ export function SwipeCanvas({
                   e.stopPropagation();
                   setSelectedRegion((prev) => (prev?.id === region.id ? null : region));
                 }}
-                aria-label={`Inspect Region ${region.id}, ${region.pct}`}
+                aria-label={`${t("canvas.region")} ${region.id}, ${region.pct}`}
                 className={`relative h-full w-full rounded-[4px] border transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   isHovered
                     ? "border-2 border-red-500 bg-red-500/20"
@@ -203,7 +205,7 @@ export function SwipeCanvas({
                 }`}
               >
                 <span className="absolute -top-5 left-0 whitespace-nowrap rounded bg-red-500 px-1.5 py-0.5 text-[11px] font-medium text-white">
-                  Region {region.id} · {region.pct}
+                  {t("canvas.region")} {region.id} · {region.pct}
                 </span>
               </button>
             </div>
@@ -217,31 +219,31 @@ export function SwipeCanvas({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-foreground">
-                Region {selectedRegion.id}
+                {t("canvas.region")} {selectedRegion.id}
               </span>
               <button
                 type="button"
                 onClick={() => setSelectedRegion(null)}
                 className="text-[11px] text-muted-foreground hover:text-foreground"
               >
-                Close
+                {t("canvas.close")}
               </button>
             </div>
             <div className="mt-1.5 space-y-1 text-[11px] text-muted-foreground">
               <div className="flex justify-between">
-                <span>Class</span>
+                <span>{t("canvas.class")}</span>
                 <span className="font-medium text-foreground truncate max-w-[115px]">
                   {selectedRegion.label}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span>Area</span>
+                <span>{t("canvas.area")}</span>
                 <span className="font-medium text-foreground tabular-nums">
                   {selectedRegion.areaText}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span>Share</span>
+                <span>{t("canvas.share")}</span>
                 <span className="font-medium text-foreground tabular-nums">
                   {selectedRegion.pct}
                 </span>
@@ -297,10 +299,10 @@ export function SwipeCanvas({
               <Layers className="h-5 w-5" />
             </div>
             <h3 className="text-[13px] font-medium text-foreground">
-              Interactive Satellite Visualizer Canvas
+              {t("canvas.empty_title")}
             </h3>
             <p className="mt-1 max-w-sm text-[12px] font-normal text-muted-foreground">
-              Load a demonstration scene below or drop Optical and SAR rasters to start.
+              {t("canvas.empty_desc")}
             </p>
 
             <div className="mt-4 grid w-full max-w-md grid-cols-1 sm:grid-cols-3 gap-2">
@@ -316,12 +318,12 @@ export function SwipeCanvas({
                   >
                     <div className="flex w-full items-center justify-between gap-1">
                       <span className="text-[12px] font-medium text-foreground">
-                        {preset.title}
+                        {t(preset.titleKey)}
                       </span>
                       {isBusy && <Loader2 className="h-3 w-3 animate-spin text-primary" />}
                     </div>
                     <span className="mt-0.5 text-[11px] font-normal text-muted-foreground line-clamp-2">
-                      {preset.subtitle}
+                      {t(preset.subtitleKey)}
                     </span>
                   </button>
                 );
@@ -548,7 +550,7 @@ export function SwipeCanvas({
           <div className="flex h-full w-full flex-col items-center justify-center p-4 text-center">
             <p className="text-[13px] font-medium text-foreground">No SAR raster uploaded</p>
             <p className="mt-1 max-w-xs text-[12px] font-normal text-muted-foreground">
-              Upload a Sentinel-1 SAR tile in the Primary or Secondary slot to inspect radar backscatter here.
+              {t("canvas.sar_hint")}
             </p>
           </div>
         )}
@@ -557,7 +559,7 @@ export function SwipeCanvas({
       {/* Overlay opacity slider row */}
       <div className="flex items-center gap-3">
         <label htmlFor="workspace-overlay-opacity" className="text-[12px] font-normal text-muted-foreground whitespace-nowrap">
-          Overlay opacity
+          {t("canvas.overlay_opacity")}
         </label>
         <input
           id="workspace-overlay-opacity"
@@ -595,7 +597,7 @@ export function SwipeCanvas({
           <span>
             {activeEvidence
               ? formatEvidenceChipLabel(activeEvidence.title, activeEvidence.layer_type, analysisResult?.task_type)
-              : "Layers"}
+              : t("canvas.layers")}
             {evidences.length > 1 ? ` (${(activeLayerIdx % evidences.length) + 1}/${evidences.length})` : ""}
           </span>
         </button>
@@ -610,7 +612,7 @@ export function SwipeCanvas({
           }`}
         >
           <Target className="h-3.5 w-3.5" />
-          <span>Grounding boxes</span>
+          <span>{t("canvas.grounding_boxes")}</span>
         </button>
 
         {regions.length > 20 && (
@@ -619,7 +621,7 @@ export function SwipeCanvas({
             onClick={() => setShowAllRegions((v) => !v)}
             className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[12px] font-normal text-foreground hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {showAllRegions ? "Show top 20" : `Show all (${regions.length})`}
+            {showAllRegions ? t("canvas.show_top20") : `${t("canvas.show_all")} (${regions.length})`}
           </button>
         )}
 
@@ -630,7 +632,7 @@ export function SwipeCanvas({
           className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-[12px] font-normal text-foreground hover:border-primary/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
           <Download className="h-3.5 w-3.5 text-muted-foreground" />
-          <span>Export GeoTIFF</span>
+          <span>{t("canvas.export_geotiff")}</span>
         </button>
       </div>
     </div>

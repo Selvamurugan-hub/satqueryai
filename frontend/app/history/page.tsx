@@ -21,13 +21,13 @@ import { formatTaskName } from "@/lib/utils";
 import { useLanguage } from "@/lib/i18n";
 
 const TASK_OPTIONS = [
-  { value: "", label: "All Analysis Tasks" },
-  { value: "CHANGE_DETECTION", label: "Change Detection" },
-  { value: "OPTICAL_SAR_ANALYSIS", label: "Optical + SAR" },
-  { value: "CROSS_SENSOR", label: "Cross-Sensor" },
-  { value: "SINGLE_IMAGE_ANALYSIS", label: "Single Raster" },
-  { value: "OBJECT_LOCALIZATION", label: "Localization" },
-  { value: "VISUAL_QUESTION_ANSWERING", label: "VQA" },
+  { value: "", key: "history.all_tasks" },
+  { value: "CHANGE_DETECTION", key: "history.task.change" },
+  { value: "OPTICAL_SAR_ANALYSIS", key: "history.task.optical_sar" },
+  { value: "CROSS_SENSOR", key: "history.task.cross_sensor" },
+  { value: "SINGLE_IMAGE_ANALYSIS", key: "history.task.single" },
+  { value: "OBJECT_LOCALIZATION", key: "history.task.localization" },
+  { value: "VISUAL_QUESTION_ANSWERING", key: "history.task.vqa" },
 ];
 
 function HistoryContent() {
@@ -74,7 +74,7 @@ function HistoryContent() {
   }, [searchQuery, items]);
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this analysis record?")) return;
+    if (!confirm(t("history.confirm_delete"))) return;
     setDeletingId(id);
     try {
       await deleteAnalysis(id);
@@ -116,7 +116,7 @@ function HistoryContent() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search query text, land findings, or task type..."
+            placeholder={t("history.search_placeholder")}
             className="w-full rounded-xl border border-border bg-card pl-10 pr-4 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 shadow-soft"
           />
         </div>
@@ -130,7 +130,7 @@ function HistoryContent() {
           >
             {TASK_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
-                {opt.label}
+                {t(opt.key)}
               </option>
             ))}
           </select>
@@ -141,7 +141,7 @@ function HistoryContent() {
       {isLoading ? (
         <div className="flex h-64 items-center justify-center space-x-2 text-xs text-primary">
           <Loader2 className="h-5 w-5 animate-spin" />
-          <span>Loading historical audit records...</span>
+          <span>{t("history.loading")}</span>
         </div>
       ) : filteredItems.length > 0 ? (
         <div className="rounded-xl border border-border bg-card overflow-hidden shadow-soft">
@@ -149,11 +149,11 @@ function HistoryContent() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-border bg-secondary/50 text-[10px] font-mono uppercase text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Task & Query</th>
-                  <th className="px-4 py-3 font-semibold">Intelligence Summary</th>
-                  <th className="px-4 py-3 font-semibold">Confidence</th>
-                  <th className="px-4 py-3 font-semibold">Date & Latency</th>
-                  <th className="px-4 py-3 text-right font-semibold">Actions</th>
+                  <th className="px-4 py-3 font-semibold">{t("history.col_task")}</th>
+                  <th className="px-4 py-3 font-semibold">{t("history.col_summary")}</th>
+                  <th className="px-4 py-3 font-semibold">{t("history.col_confidence")}</th>
+                  <th className="px-4 py-3 font-semibold">{t("history.col_date")}</th>
+                  <th className="px-4 py-3 text-right font-semibold">{t("history.col_actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -206,7 +206,7 @@ function HistoryContent() {
                           href={`/analyze?id=${item.id}`}
                           className="flex items-center space-x-1 rounded-xl bg-secondary px-2.5 py-1 text-xs font-bold text-foreground hover:bg-teal-600 hover:text-white transition-all shadow-sm"
                         >
-                          <span>Open</span>
+                          <span>{t("history.open")}</span>
                           <ExternalLink className="h-3 w-3" />
                         </Link>
                         
@@ -215,7 +215,7 @@ function HistoryContent() {
                           target="_blank"
                           rel="noopener noreferrer"
                           className="flex items-center space-x-1 rounded-xl border border-border bg-card p-1 text-muted-foreground hover:text-primary hover:border-teal-500/40 transition-all shadow-sm"
-                          title="Download PDF Report"
+                          title={t("reports.download")}
                         >
                           <FileDown className="h-3.5 w-3.5" />
                         </a>
@@ -225,7 +225,7 @@ function HistoryContent() {
                           onClick={() => handleDelete(item.id)}
                           disabled={deletingId === item.id}
                           className="flex items-center space-x-1 rounded-xl border border-border bg-card p-1 text-muted-foreground hover:text-red-500 hover:border-red-500/40 transition-all shadow-sm"
-                          title="Delete record"
+                          title={t("history.delete")}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -240,9 +240,9 @@ function HistoryContent() {
       ) : (
         <div className="rounded-xl border border-dashed border-border bg-card p-12 text-center shadow-soft">
           <AlertCircle className="mx-auto h-8 w-8 text-muted-foreground mb-2" />
-          <h3 className="text-sm font-bold text-foreground">No analyses found</h3>
+          <h3 className="text-sm font-bold text-foreground">{t("history.empty")}</h3>
           <p className="text-xs text-muted-foreground mt-1">
-            Try adjusting your search filter or execute a query in the Analysis Studio.
+            {t("history.empty_hint")}
           </p>
         </div>
       )}

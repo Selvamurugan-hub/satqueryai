@@ -23,7 +23,7 @@ export function Composer({
   suggestions,
   onSuggestionSelect,
 }: ComposerProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [speechSupported, setSpeechSupported] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
@@ -34,7 +34,7 @@ export function Composer({
     if (SpeechRec) {
       setSpeechSupported(true);
       const rec = new SpeechRec();
-      rec.lang = "en-US";
+      rec.lang = language === "hi" ? "hi-IN" : language === "te" ? "te-IN" : "en-US";
       rec.interimResults = false;
       rec.maxAlternatives = 1;
       rec.onresult = (event: any) => {
@@ -47,7 +47,7 @@ export function Composer({
       rec.onerror = () => setIsListening(false);
       recognitionRef.current = rec;
     }
-  }, [query, setQuery]);
+  }, [query, setQuery, language]);
 
   const toggleVoice = () => {
     if (!recognitionRef.current) return;
