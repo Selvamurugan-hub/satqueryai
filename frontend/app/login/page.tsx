@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Lock, User, ArrowRight, Compass } from "lucide-react";
 import { loginUser } from "@/lib/api";
+import { OrbitalLoader } from "@/components/auth/OrbitalLoader";
 
 const SECTORS = [
   "Disaster management",
@@ -14,27 +15,44 @@ const SECTORS = [
   "Ports and coastal management",
 ];
 
+interface FieldErrors {
+  username?: string;
+  password?: string;
+  sector?: string;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [sector, setSector] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedUser = username.trim();
+    const nextErrors: FieldErrors = {};
+
     if (!trimmedUser) {
-      setError("Please enter your username.");
-      return;
+      nextErrors.username = "Username is required.";
     }
     if (!password) {
-      setError("Please enter your password.");
+      nextErrors.password = "Password is required.";
+    }
+    if (!sector) {
+      nextErrors.sector = "Please select a sector.";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setError("Please complete all required fields before signing in.");
       return;
     }
 
+    setFieldErrors({});
     setError(null);
     setIsSubmitting(true);
 
@@ -45,119 +63,133 @@ export default function LoginPage() {
         "satquery-user",
         JSON.stringify({ username: data.username, role: data.role })
       );
-      localStorage.setItem(
-        "satquery-auth",
-        JSON.stringify({ username: data.username, role: data.role, sector: sector || "General" })
+      sessionStorage.setItem(
+        "satquery-pending-user",
+        JSON.stringify({
+          username: data.username,
+          role: data.role,
+          sector,
+          startedAt: Date.now(),
+        })
       );
-      router.push("/");
+      router.push("/otp");
     } catch (err: any) {
       setError(err.message || "Invalid username or password.");
-    } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-white text-[#0b1628]">
-      {/* Left Panel: India Satellite Map & Branding */}
-      <div className="relative hidden lg:flex lg:col-span-7 flex-col justify-between overflow-hidden bg-[#071426] p-10 text-white">
-        <div
-          className="absolute inset-0 bg-cover bg-[center_58%] scale-85 brightness-110 contrast-105 saturate-110"
-          style={{ backgroundImage: "url('/img/india.png')" }}
-          aria-hidden="true"
-        />
-        {/* Subtle top & bottom gradient scrims for crisp text readability */}
-        <div
-          className="absolute inset-0 bg-gradient-to-b from-[#071426]/80 via-transparent to-[#071426]/90"
-          aria-hidden="true"
-        />
+    <div
+      className="relative min-h-screen w-full flex items-center justify-center px-4 py-10 overflow-hidden bg-[#071426]"
+      style={{ fontFamily: "'Montserrat', Arial, sans-serif" }}
+    >
+      {/* Full-Screen Satellite Background Image */}
+      <div
+        className="absolute inset-0 bg-cover bg-center brightness-105 contrast-105"
+        style={{ backgroundImage: "url('/img/India_login.png')" }}
+        aria-hidden="true"
+      />
+      <div
+        className="absolute inset-0 bg-[#050d1a]/35 backdrop-blur-[1px]"
+        aria-hidden="true"
+      />
 
-        {/* Top-left Logo */}
-        <div className="relative z-10 flex items-center gap-3">
-          <img
-            src="/img/logo.jpeg"
-            alt="SatQuery AI"
-            className="h-10 w-10 rounded-xl object-cover border border-white/15"
-          />
-          <span className="text-xl font-bold tracking-tight text-white">
-            SatQuery AI
-          </span>
-        </div>
+      {isSubmitting ? (
+        <OrbitalLoader label="Sending verification code..." />
+      ) : (
+        /* Centered Sharp-Cornered Login Box */
+        <div className="relative z-10 w-full max-w-[440px] rounded-none bg-white px-7 py-8 sm:px-9 sm:py-10 text-[#0b1628] shadow-2xl border border-slate-200">
+          {/* Top Accent Line */}
+          <div className="mx-auto mb-5 h-0.5 w-16 bg-teal-600" aria-hidden="true" />
 
-        {/* Bottom-left Tagline */}
-        <div className="relative z-10 max-w-lg space-y-2">
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            Ask questions about satellite imagery
-          </h2>
-          <p className="text-sm sm:text-base text-slate-200/90">
-            Explore scenes and compare changes over time.
-          </p>
-        </div>
-      </div>
-
-      {/* Right Panel: Clean Sign-in Form */}
-      <div className="lg:col-span-5 flex flex-col justify-center px-6 py-12 sm:px-12 lg:px-16 bg-white">
-        <div className="mx-auto w-full max-w-sm space-y-7">
-          {/* Mobile Brand Header */}
-          <div className="flex items-center gap-2.5 lg:hidden">
-            <img
-              src="/img/logo.jpeg"
-              alt="SatQuery AI"
-              className="h-9 w-9 rounded-lg object-cover"
-            />
-            <span className="text-lg font-bold tracking-tight text-[#071426]">
-              SatQuery AI
-            </span>
-          </div>
-
-          <div className="space-y-1.5">
-            <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[#071426]">
+          <div className="text-center space-y-2 mb-6">
+            <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#071426]">
               Sign in to SatQuery AI
             </h1>
-            <p className="text-sm text-slate-500">
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               Enter your username and password to receive a verification code.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div className="space-y-1.5">
               <label
                 htmlFor="username"
-                className="block text-xs font-semibold text-[#0b1628]"
+                className="block text-xs font-bold text-[#0b1628]"
               >
-                Username
+                Username <span className="text-rose-600">*</span>
               </label>
               <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <User
+                  className={`absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 ${
+                    fieldErrors.username ? "text-rose-500" : "text-slate-400"
+                  }`}
+                />
                 <input
                   id="username"
                   type="text"
                   autoComplete="username"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setUsername(val);
+                    if (fieldErrors.username) {
+                      setFieldErrors((prev) => ({ ...prev, username: undefined }));
+                    }
+                    if (error && val.trim() && password && sector) {
+                      setError(null);
+                    }
+                  }}
                   placeholder="Enter your username"
-                  className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3.5 py-2.5 text-sm text-[#0b1628] placeholder:text-slate-400 focus:border-[#0284c7] focus:outline-none focus:ring-2 focus:ring-[#0284c7]/20 transition-all"
+                  className={`w-full rounded-none border bg-white pl-9 pr-3.5 py-2.5 text-sm text-[#0b1628] placeholder:text-slate-400 focus:outline-none focus:ring-1 transition-colors ${
+                    fieldErrors.username
+                      ? "border-rose-500 focus:border-rose-600 focus:ring-rose-500"
+                      : "border-slate-300 focus:border-[#0284c7] focus:ring-[#0284c7]"
+                  }`}
                 />
               </div>
+              {fieldErrors.username && (
+                <p className="text-[11px] font-semibold text-rose-600">
+                  {fieldErrors.username}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
               <label
                 htmlFor="password"
-                className="block text-xs font-semibold text-[#0b1628]"
+                className="block text-xs font-bold text-[#0b1628]"
               >
-                Password
+                Password <span className="text-rose-600">*</span>
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <Lock
+                  className={`absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 ${
+                    fieldErrors.password ? "text-rose-500" : "text-slate-400"
+                  }`}
+                />
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setPassword(val);
+                    if (fieldErrors.password) {
+                      setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                    }
+                    if (error && username.trim() && val && sector) {
+                      setError(null);
+                    }
+                  }}
                   placeholder="Enter your password"
-                  className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-10 py-2.5 text-sm text-[#0b1628] placeholder:text-slate-400 focus:border-[#0284c7] focus:outline-none focus:ring-2 focus:ring-[#0284c7]/20 transition-all"
+                  className={`w-full rounded-none border bg-white pl-9 pr-10 py-2.5 text-sm text-[#0b1628] placeholder:text-slate-400 focus:outline-none focus:ring-1 transition-colors ${
+                    fieldErrors.password
+                      ? "border-rose-500 focus:border-rose-600 focus:ring-rose-500"
+                      : "border-slate-300 focus:border-[#0284c7] focus:ring-[#0284c7]"
+                  }`}
                 />
                 <button
                   type="button"
@@ -172,24 +204,44 @@ export default function LoginPage() {
                   )}
                 </button>
               </div>
+              {fieldErrors.password && (
+                <p className="text-[11px] font-semibold text-rose-600">
+                  {fieldErrors.password}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
               <label
                 htmlFor="sector"
-                className="block text-xs font-semibold text-[#0b1628]"
+                className="block text-xs font-bold text-[#0b1628]"
               >
-                Select sector
+                Select sector <span className="text-rose-600">*</span>
               </label>
               <div className="relative">
-                <Compass className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+                <Compass
+                  className={`absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 pointer-events-none ${
+                    fieldErrors.sector ? "text-rose-500" : "text-slate-400"
+                  }`}
+                />
                 <select
                   id="sector"
                   value={sector}
-                  onChange={(e) => setSector(e.target.value)}
-                  className={`w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3.5 py-2.5 text-sm focus:border-[#0284c7] focus:outline-none focus:ring-2 focus:ring-[#0284c7]/20 transition-all ${
-                    sector ? "text-[#0b1628]" : "text-slate-400"
-                  }`}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSector(val);
+                    if (fieldErrors.sector) {
+                      setFieldErrors((prev) => ({ ...prev, sector: undefined }));
+                    }
+                    if (error && username.trim() && password && val) {
+                      setError(null);
+                    }
+                  }}
+                  className={`w-full rounded-none border bg-white pl-9 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-1 transition-colors ${
+                    fieldErrors.sector
+                      ? "border-rose-500 focus:border-rose-600 focus:ring-rose-500"
+                      : "border-slate-300 focus:border-[#0284c7] focus:ring-[#0284c7]"
+                  } ${sector ? "text-[#0b1628]" : "text-slate-400"}`}
                 >
                   <option value="" disabled>
                     Choose your sector
@@ -201,10 +253,15 @@ export default function LoginPage() {
                   ))}
                 </select>
               </div>
+              {fieldErrors.sector && (
+                <p className="text-[11px] font-semibold text-rose-600">
+                  {fieldErrors.sector}
+                </p>
+              )}
             </div>
 
             {error && (
-              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+              <div className="rounded-none border border-rose-400 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600">
                 {error}
               </div>
             )}
@@ -212,14 +269,14 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#071426] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#0d213d] focus:outline-none focus:ring-2 focus:ring-[#0284c7]/40 disabled:opacity-60 transition-colors"
+              className="w-full flex items-center justify-center gap-2 rounded-none bg-[#071426] px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#0d213d] focus:outline-none focus:ring-2 focus:ring-[#0284c7]/40 disabled:opacity-60 transition-colors"
             >
               <span>{isSubmitting ? "Sending OTP..." : "Login"}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
         </div>
-      </div>
+      )}
     </div>
   );
 }
