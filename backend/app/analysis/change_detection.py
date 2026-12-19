@@ -247,13 +247,31 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         veg_loss_mask = (cleaned_mask > 0) & (vari_diff < -0.15)
         structural_mask = (cleaned_mask > 0) & (~veg_gain_mask) & (~veg_loss_mask)
 
+        # Bare sediment / debris class: changed pixels becoming low-saturation grey/brown with low vegetation index
+        hsv_b_orig = cv2.cvtColor(rgb_b, cv2.COLOR_RGB2HSV)
+        sat_b = hsv_b_orig[:, :, 1]
+        val_b = hsv_b_orig[:, :, 2]
+        bare_sediment_mask = (
+            (cleaned_mask > 0)
+            & (~veg_gain_mask)
+            & (sat_b <= 95)
+            & (val_b >= 40)
+            & (val_b <= 220)
+            & (vari_b < 0.08)
+        )
+
         veg_gain_pct = round(float((np.sum(veg_gain_mask) / total_pixels) * 100), 2)
         veg_loss_pct = round(float((np.sum(veg_loss_mask) / total_pixels) * 100), 2)
         structural_pct = round(float((np.sum(structural_mask) / total_pixels) * 100), 2)
+        sediment_pct = round(float((np.sum(bare_sediment_mask) / total_pixels) * 100), 2)
 
         # 5b. Question Intent -> Overlay & Bounding Boxes
         q_lower = (inputs.get("user_query") or "").lower()
-        if any(k in q_lower for k in ("urban", "expansion", "building", "built-up", "built up", "growth", "new structure")):
+        if any(k in q_lower for k in ("flood", "landslide", "debris", "mudflow", "disaster", "damage", "what happened")):
+            query_intent = "disaster"
+            intent_mask = (bare_sediment_mask.astype(np.uint8)) * 255
+            box_prefix = "Bare Sediment / Debris"
+        elif any(k in q_lower for k in ("urban", "expansion", "building", "built-up", "built up", "growth", "new structure")):
             query_intent = "urban"
             intent_mask = (structural_mask.astype(np.uint8)) * 255
             box_prefix = "Structural Change"
@@ -295,7 +313,11 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         out_id = str(uuid.uuid4())[:8]
 
         change_overlay = rgb_b.copy()
-        if query_intent == "urban":
+        if query_intent == "disaster":
+            change_overlay[bare_sediment_mask] = [217, 119, 6]  # Amber/brown bare sediment & debris only
+            overlay_title = "Bare Sediment & Debris Change Overlay"
+            overlay_desc = f"Amber = new bare sediment / debris class ({sediment_pct}% of scene)."
+        elif query_intent == "urban":
             change_overlay[structural_mask] = [245, 158, 11]  # Amber structural change only
             overlay_title = "Structural & Urban Expansion Overlay"
             overlay_desc = f"Amber = structural/built-up change class ({structural_pct}%)."
@@ -373,14 +395,15 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             "breakdown": {
                 "structural_or_urban_change_pct": structural_pct,
                 "vegetation_loss_pct": veg_loss_pct,
-                "vegetation_gain_pct": veg_gain_pct
+                "vegetation_gain_pct": veg_gain_pct,
+                "bare_sediment_debris_pct": sediment_pct,
             }
         }
 
         primary_raster = inputs.get("raster_path")
         gsd_m = inputs.get("gsd_m")
         has_known_gsd = bool((primary_raster and os.path.exists(primary_raster)) or (gsd_m is not None and gsd_m > 0))
-        total_changed_ha = veg_loss_ha_rgb = veg_gain_ha_rgb = structural_ha = None
+        total_changed_ha = veg_loss_ha_rgb = veg_gain_ha_rgb = structural_ha = sediment_ha = None
 
         if has_known_gsd:
             px_area_m2 = get_pixel_area_m2(primary_raster, gsd_m)
@@ -389,6 +412,7 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             veg_loss_ha_rgb = min(total_changed_ha, pixels_to_hectares(int(np.sum(veg_loss_mask)), px_area_m2))
             veg_gain_ha_rgb = min(total_changed_ha, pixels_to_hectares(int(np.sum(veg_gain_mask)), px_area_m2))
             structural_ha = min(total_changed_ha, pixels_to_hectares(int(np.sum(structural_mask)), px_area_m2))
+            sediment_ha = min(total_changed_ha, pixels_to_hectares(int(np.sum(bare_sediment_mask)), px_area_m2))
             assert total_changed_ha <= scene_area_ha, "Changed area cannot exceed total scene area."
             stats.update({
                 "hectares_available": True,
@@ -397,6 +421,7 @@ class ChangeDetectionAnalyzer(AnalysisTool):
                 "vegetation_loss_hectares": veg_loss_ha_rgb,
                 "vegetation_gain_hectares": veg_gain_ha_rgb,
                 "structural_change_hectares": structural_ha,
+                "bare_sediment_hectares": sediment_ha,
                 "pixel_area_m2": round(px_area_m2, 2),
             })
             findings.append(
@@ -433,7 +458,26 @@ class ChangeDetectionAnalyzer(AnalysisTool):
                 )
 
         # Build question-focused natural_language_answer from computed values only
-        if query_intent == "changed_area":
+        if query_intent == "disaster":
+            largest_px = max((b["area_pixels"] for b in bounding_boxes), default=0)
+            largest_pct = round(float((largest_px / total_pixels) * 100), 2)
+            dom_name, dom_pct = max(
+                [
+                    ("bare sediment / debris", sediment_pct),
+                    ("vegetation loss", veg_loss_pct),
+                    ("vegetation gain", veg_gain_pct),
+                    ("structural/other change", structural_pct),
+                ],
+                key=lambda item: item[1],
+            )
+            sed_str = f"{sediment_ha} ha ({sediment_pct}%)" if has_known_gsd else f"{sediment_pct}%"
+            nl_answer = (
+                f"Detected a large new bare sediment / debris area covering {sed_str} of the scene "
+                f"(largest contiguous region: {largest_pct}% of scene across {major_clusters} cluster(s)); "
+                f"dominant change class is {dom_name} ({dom_pct}%). "
+                f"Note: these are measured spectral/surface changes and do not confirm a flood or landslide without field verification."
+            )
+        elif query_intent == "changed_area":
             lead = f"Total changed area is {total_changed_ha} ha ({change_pct}% of the scene)" if has_known_gsd else f"Total changed area is {change_pct}% of the scene ({changed_pixels:,} pixels)"
             bd = (
                 f"{structural_ha} ha ({structural_pct}%) structural, {veg_loss_ha_rgb} ha ({veg_loss_pct}%) vegetation loss, and {veg_gain_ha_rgb} ha ({veg_gain_pct}%) vegetation gain"
