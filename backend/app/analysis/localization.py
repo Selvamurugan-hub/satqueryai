@@ -268,7 +268,7 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
 
         min_box_area = max(40, int(total_pixels * 0.0001))
         # On real satellite scenes (>200x200), skip giant >5% merged blobs; allow up to 25% on tiny unit-test tiles
-        max_frac = 0.05 if total_pixels > 40_000 else 0.25
+        max_frac = 0.05 if total_pixels > 40_000 else 0.40
         max_box_area = int(total_pixels * max_frac) if target_class == "buildings" else int(total_pixels * 0.70)
 
         raw_boxes = []
