@@ -91,7 +91,55 @@ class AgentController:
                 },
             }
 
-        # 2. Input & Modality Validation
+        # 2. Single-image disaster/event check: require before+after pair for flood/landslide confirmation
+        q_lower = (query or "").lower()
+        is_single_event_question = (
+            not has_secondary
+            and not task_override
+            and any(k in q_lower for k in ("is this a flood", "is this flood", "landslide", "debris", "mudflow", "disaster", "damage", "what happened"))
+        )
+        if is_single_event_question:
+            elapsed_time = round(time.time() - start_time, 3)
+            msg = (
+                "Assessing a flood, landslide, or disaster event requires a before-and-after image pair. "
+                "Please upload both before (T1) and after (T2) images, or click 'Identify water bodies' to inspect surface water on this single image."
+            )
+            return {
+                "task_type": "VISUAL_QUESTION_ANSWERING",
+                "natural_language_answer": msg,
+                "confidence": 0.0,
+                "confidence_label": "Before/After Pair Required",
+                "confidence_rationale": "Event/disaster attribution requires bi-temporal comparison (T1 before and T2 after).",
+                "is_baseline": True,
+                "key_findings": [
+                    "Only one image is loaded; bi-temporal before/after pair is required to evaluate a flood or landslide event.",
+                    "Suggested single-image action: Identify water bodies.",
+                ],
+                "visual_evidences": [],
+                "bounding_boxes": [],
+                "statistics": {"requires_pair": True},
+                "provenance": {
+                    "router": "TaskClassifier",
+                    "decision": "SINGLE_IMAGE_EVENT_GUIDANCE",
+                    "suggested_chip": "Identify water bodies",
+                    "tools_invoked": [],
+                },
+                "execution_summary": {
+                    "task": "VISUAL_QUESTION_ANSWERING",
+                    "tools_invoked": [],
+                    "parameters": {
+                        "user_query": query,
+                        "has_secondary": False,
+                        "suggested_chip": "Identify water bodies",
+                        "input_parameters": parameters or {},
+                    },
+                    "execution_time_seconds": elapsed_time,
+                    "is_demo_mode": True,
+                    "hardware_accelerator": "CPU (Rule Router)",
+                },
+            }
+
+        # 3. Input & Modality Validation
         if task_type in ["CHANGE_DETECTION", "OPTICAL_SAR_ANALYSIS", "CROSS_SENSOR"] and not has_secondary:
             # If user requested change detection or optical-SAR without a second image, fallback gracefully
             if "change" in (query or "").lower():

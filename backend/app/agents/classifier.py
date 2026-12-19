@@ -83,11 +83,13 @@ class TaskClassifier:
         if has_secondary and (secondary_modality == "SAR" or any(w in q for w in ["sar", "radar", "backscatter", "microwave", "optical and sar", "optical + sar"])):
             return "OPTICAL_SAR_ANALYSIS"
 
-        # Check for Change Detection ONLY when query has change/comparison intent
+        # Check for Change Detection ONLY when query has change/comparison or disaster-event intent
         has_change_intent = any(w in q for w in [
             "change", "changed", "difference", "differ", "compare", "temporal",
             "between", "before and after", "what changed", "evolution", "shift",
             "expansion", "growth", "loss", "gain", "deforest",
+            "flood", "flooding", "flooded", "landslide", "debris", "mudflow",
+            "disaster", "damage", "what happened",
         ])
         if (has_secondary and has_change_intent) or any(w in q for w in ["change", "changed", "differ", "before and after"]):
             return "CHANGE_DETECTION"

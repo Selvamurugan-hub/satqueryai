@@ -73,3 +73,19 @@ def test_two_images_route_by_question_intent(tmp_path: Path):
         secondary_image_path=str(img_b),
     )
     assert cd_res["task_type"] == "CHANGE_DETECTION"
+
+    # Two images + disaster question -> ChangeDetectionAnalyzer
+    flood_pair_res = agent_controller.process_query(
+        query="is this a flood?",
+        primary_image_path=str(img_a),
+        secondary_image_path=str(img_b),
+    )
+    assert flood_pair_res["task_type"] == "CHANGE_DETECTION"
+
+    # One image + disaster question -> clear before/after guidance + Identify water bodies chip
+    flood_single_res = agent_controller.process_query(
+        query="is this a flood?",
+        primary_image_path=str(img_a),
+    )
+    assert "before-and-after" in flood_single_res["natural_language_answer"].lower()
+    assert flood_single_res["provenance"].get("suggested_chip") == "Identify water bodies"
