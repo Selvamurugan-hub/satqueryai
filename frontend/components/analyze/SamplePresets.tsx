@@ -54,7 +54,7 @@ export function SamplePresets({ onSampleLoaded, disabled }: SamplePresetsProps) 
         <span className="text-[10px] font-mono text-muted-foreground">Click to load</span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+      <div className="grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))]">
         {presets.map((preset) => {
           const config = PRESET_CONFIG[preset.key] || {
             icon: Sparkles,
@@ -63,34 +63,40 @@ export function SamplePresets({ onSampleLoaded, disabled }: SamplePresetsProps) 
           };
           const Icon = config.icon;
           const isLoading = loadingKey === preset.key;
+          const fullTooltip = preset.description
+            ? `${preset.title} — ${preset.description}`
+            : preset.title;
 
           return (
             <button
               key={preset.key}
               type="button"
+              title={fullTooltip}
               onClick={() => handleSelect(preset.key)}
               disabled={disabled || Boolean(loadingKey)}
-              className="flex items-center justify-between text-left rounded-lg border border-border bg-background/60 p-2.5 text-xs transition-all hover:border-primary/50 hover:bg-secondary/60 group"
+              className="flex min-h-[44px] w-full flex-col justify-between text-left rounded-lg border border-border bg-background/60 p-3 text-xs transition-all hover:border-primary/50 hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group disabled:opacity-50"
             >
-              <div className="flex items-center space-x-2.5 min-w-0 pr-2">
-                <div className={`flex h-8 w-8 items-center justify-center rounded-lg border flex-shrink-0 ${config.bg}`}>
+              <div className="flex items-start gap-2.5 w-full">
+                <div className={`flex h-8 w-8 items-center justify-center rounded-lg border flex-shrink-0 mt-0.5 ${config.bg}`}>
                   {isLoading ? (
                     <Loader2 className="h-4 w-4 animate-spin text-primary" />
                   ) : (
                     <Icon className={`h-4 w-4 ${config.color}`} />
                   )}
                 </div>
-                <div className="min-w-0">
-                  <p className="font-semibold text-foreground text-xs truncate group-hover:text-primary transition-colors">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-foreground text-xs leading-snug line-clamp-2 group-hover:text-primary transition-colors">
                     {preset.title}
                   </p>
-                  <p className="text-[10px] text-muted-foreground truncate">{preset.badge || preset.description}</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground leading-snug line-clamp-2">
+                    {preset.badge || preset.description}
+                  </p>
                 </div>
               </div>
 
-              <div className="flex items-center space-x-1 text-[10px] font-mono text-muted-foreground group-hover:text-primary flex-shrink-0">
+              <div className="mt-2 flex w-full items-center justify-end gap-1 text-[10px] font-mono text-muted-foreground group-hover:text-primary">
                 <span>Load</span>
-                <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </div>
             </button>
           );
