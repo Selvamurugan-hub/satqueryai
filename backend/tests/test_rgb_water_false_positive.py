@@ -1,0 +1,53 @@
+from pathlib import Path
+import cv2
+import numpy as np
+
+from backend.app.agents.controller import agent_controller
+from backend.app.utils.sample_generator import generate_sample_datasets
+
+
+def _make_urban_forest_no_water_image(path: Path) -> str:
+    """Create a synthetic RGB aerial image with urban buildings, dark forest canopy, and shadows (no water)."""
+    h, w = 400, 400
+    rng = np.random.default_rng(7)
+    # Dark green textured forest canopy on left half
+    img = np.zeros((h, w, 3), dtype=np.uint8)
+    img[:, :200, 0] = rng.integers(15, 45, size=(h, 200))   # R
+    img[:, :200, 1] = rng.integers(45, 95, size=(h, 200))   # G (green dominant)
+    img[:, :200, 2] = rng.integers(15, 40, size=(h, 200))   # B
+    # Dark shadows along building edges (low brightness, neutral gray/black)
+    img[60:90, 220:360] = [14, 15, 18]
+    # Bright concrete/roof urban buildings on right half
+    img[90:180, 220:340] = [205, 200, 195]
+    img[220:320, 240:360] = [180, 175, 170]
+    cv2.imwrite(str(path), cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
+    return str(path)
+
+
+def test_urban_forest_no_water_false_positive(tmp_path: Path):
+    img_path = _make_urban_forest_no_water_image(tmp_path / "urban_forest.png")
+    res = agent_controller.process_query(
+        query="Identify water bodies",
+        primary_image_path=img_path,
+    )
+    assert res["task_type"] == "OBJECT_LOCALIZATION"
+    assert "no significant water bodies detected" in res["natural_language_answer"].lower()
+    assert res["statistics"]["target_area_hectares"] == 0.0
+    assert res["bounding_boxes"] == []
+    assert res["visual_evidences"] == []
+    assert res["confidence"] <= 0.60
+    assert "rgb heuristic, no nir band, indicative only" in res["confidence_rationale"].lower()
+
+
+def test_real_water_samples_still_detected():
+    samples = generate_sample_datasets()
+    for key, sub in [("coastal_harbor_sar", "optical"), ("disaster_flood", "after")]:
+        res = agent_controller.process_query(
+            query="Identify water bodies",
+            primary_image_path=str(samples[key][sub]),
+        )
+        assert res["task_type"] == "OBJECT_LOCALIZATION"
+        assert res["statistics"]["target_area_hectares"] > 0
+        assert len(res["bounding_boxes"]) > 0
+        assert res["confidence"] <= 0.60
+        assert "rgb heuristic, no nir band, indicative only" in res["confidence_rationale"].lower()

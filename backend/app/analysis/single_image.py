@@ -11,6 +11,7 @@ import rasterio
 from rasterio.warp import transform as warp_transform
 
 from backend.app.analysis.base import AnalysisTool, tool_registry
+from backend.app.analysis.vqa import detect_rgb_water_mask
 from backend.app.core.config import settings
 from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
 
@@ -261,8 +262,10 @@ class SingleImageAnalyzer(AnalysisTool):
             veg_percentage = round(float((np.sum(veg_mask > 0) / (w * h)) * 100), 2)
             stats["estimated_vegetation_coverage_pct"] = veg_percentage
 
-            water_mask = ((b_chan > (r_chan * 1.05)) & (r_chan < 90) & (g_chan < 110)).astype(np.uint8) * 255
-            water_percentage = round(float((np.sum(water_mask > 0) / (w * h)) * 100), 2)
+            water_mask = detect_rgb_water_mask(rgb)
+            water_percentage = round(float((np.sum(water_mask) / (w * h)) * 100), 2)
+            if water_percentage < 1.0:
+                water_percentage = 0.0
             stats["estimated_water_coverage_pct"] = water_percentage
 
             vari_norm = ((vari_clipped + 1.0) / 2.0 * 255).astype(np.uint8)
@@ -284,20 +287,23 @@ class SingleImageAnalyzer(AnalysisTool):
                 f"Estimated green biomass / vegetation coverage: {veg_percentage}% of scene.",
                 f"Structural edge density: {edge_density}% ({stats['structural_complexity']} complexity).",
             ]
-            if water_percentage > 1.0:
-                findings.append(f"Estimated open water / low-reflectance surface: {water_percentage}%.")
+            if water_percentage >= 1.0:
+                findings.append(f"Water-hue smooth surface (RGB heuristic): {water_percentage}%.")
+                water_summary = f"and {water_percentage}% water-hue smooth surface (RGB heuristic)"
+            else:
+                findings.append("No significant water bodies detected (< 1% water-hue smooth surface).")
+                water_summary = "and no significant water bodies detected (0%)"
 
             nl_answer = (
                 f"Single-image remote sensing analysis completed for the {w}×{h} scene. "
                 f"The image exhibits a mean radiometric brightness of {stats['mean_brightness']} "
                 f"and an edge complexity of {edge_density}% ({stats['structural_complexity']}). "
                 f"Spectral vegetation analysis (VARI) indicates approximately {veg_percentage}% green biomass cover "
-                f"and {water_percentage}% potential water/low-reflectance surface."
+                f"{water_summary}."
             )
             tools_invoked = ["RadiometricProfiler", "VARI_IndexCalculator", "CannyEdgeAnalyzer", "HistogramEngine"]
             confidence_rationale = (
-                "Computed directly from verified radiometric reflectance values, gradient operators, "
-                "and standard spectral index formulas."
+                "RGB heuristic, no NIR band, indicative only; computed from RGB VARI and Canny edge density."
             )
 
         # Edge Detection Visualization
@@ -344,8 +350,8 @@ class SingleImageAnalyzer(AnalysisTool):
         return {
             "natural_language_answer": nl_answer,
             "key_findings": findings,
-            "confidence": 0.92,
-            "confidence_label": "High Confidence (Mathematical Signal Metric)",
+            "confidence": 0.90 if ms_result else 0.58,
+            "confidence_label": "Baseline Metric (Sentinel-2 Multispectral)" if ms_result else "RGB Heuristic (indicative only)",
             "confidence_rationale": confidence_rationale,
             "is_baseline": True,
             "visual_evidences": visual_evidences,

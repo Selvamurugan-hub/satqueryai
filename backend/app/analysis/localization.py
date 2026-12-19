@@ -8,7 +8,7 @@ import cv2
 
 from backend.app.core.config import settings
 from backend.app.analysis.base import AnalysisTool, tool_registry
-from backend.app.analysis.vqa import NDWI_WATER_THRESHOLD, NDVI_VEG_THRESHOLD, _read_s2_spectral_masks
+from backend.app.analysis.vqa import NDWI_WATER_THRESHOLD, NDVI_VEG_THRESHOLD, _read_s2_spectral_masks, detect_rgb_water_mask
 from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
 
 class ObjectLocalizationAnalyzer(AnalysisTool):
@@ -89,11 +89,8 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
                 method_used = f"NDWI > {NDWI_WATER_THRESHOLD} (Sentinel-2 rasterio, SCL-masked)"
                 used_raster_mask = True
             else:
-                # High blue relative to red + low overall reflectance
-                water_cond = (b > (r * 1.05)) & (r < 90) & (g < 120) & (gray < 110)
-                mask = water_cond.astype(np.uint8) * 255
-                mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
-                method_used = "RGB blue-dominance heuristic"
+                mask = detect_rgb_water_mask(rgb).astype(np.uint8) * 255
+                method_used = "RGB hue/texture water heuristic (no NIR band)"
 
         elif target_class == "vegetation":
             color_tag = [16, 185, 129]  # Emerald Green
@@ -182,52 +179,68 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         target_area_ha = pixels_to_hectares(total_target_pixels, pixel_area_m2)
         total_area_ha = pixels_to_hectares(total_pixels, pixel_area_m2)
 
-        # 4. Generate Visual Evidences
+        # If water_bodies coverage is below 1%, clear boxes & overlays and report no water
+        no_water_found = (target_class == "water_bodies" and target_coverage_pct < 1.0)
+        if no_water_found:
+            bounding_boxes = []
+            detected_count = 0
+            target_area_ha = 0.0
+            target_coverage_pct = 0.0
+
+        # 4. Generate Visual Evidences (skip overlay highlighting when nothing detected)
         visual_evidences = []
-        out_id = str(uuid.uuid4())[:8]
+        if not no_water_found and (detected_count > 0 or target_coverage_pct >= 1.0):
+            out_id = str(uuid.uuid4())[:8]
 
-        # Evidence A: Annotated Bounding Box Visualizer
-        bbox_filename = f"bbox_{out_id}.png"
-        bbox_path = settings.OUTPUTS_DIR / bbox_filename
-        cv2.imwrite(str(bbox_path), cv2.cvtColor(annotated_img, cv2.COLOR_RGB2BGR))
-        visual_evidences.append({
-            "title": f"Spatial Localization & Bounding Boxes ({detected_count} detected)",
-            "description": f"Identified {detected_count} {target_class.replace('_', ' ')} candidate region(s) with labeled spatial coordinates.",
-            "image_url": f"/static/outputs/{bbox_filename}",
-            "layer_type": "bounding_boxes",
-            "metadata": {"detected_count": detected_count, "target_class": target_class}
-        })
+            # Evidence A: Annotated Bounding Box Visualizer
+            bbox_filename = f"bbox_{out_id}.png"
+            bbox_path = settings.OUTPUTS_DIR / bbox_filename
+            cv2.imwrite(str(bbox_path), cv2.cvtColor(annotated_img, cv2.COLOR_RGB2BGR))
+            visual_evidences.append({
+                "title": f"Spatial Localization & Bounding Boxes ({detected_count} detected)",
+                "description": f"Identified {detected_count} {target_class.replace('_', ' ')} candidate region(s) with labeled spatial coordinates.",
+                "image_url": f"/static/outputs/{bbox_filename}",
+                "layer_type": "bounding_boxes",
+                "metadata": {"detected_count": detected_count, "target_class": target_class}
+            })
 
-        # Evidence B: Segmentation Mask Overlay
-        mask_colored = np.zeros_like(rgb)
-        mask_colored[mask > 0] = color_tag
-        blended_mask = cv2.addWeighted(rgb, 0.6, mask_colored, 0.4, 0)
-        
-        seg_filename = f"seg_{out_id}.png"
-        seg_path = settings.OUTPUTS_DIR / seg_filename
-        cv2.imwrite(str(seg_path), cv2.cvtColor(blended_mask, cv2.COLOR_RGB2BGR))
-        visual_evidences.append({
-            "title": f"Target Segmentation Mask ({target_coverage_pct}% coverage)",
-            "description": f"Delineated spatial footprint for query target '{target_class.replace('_', ' ')}'.",
-            "image_url": f"/static/outputs/{seg_filename}",
-            "layer_type": "mask",
-            "metadata": {"coverage_pct": target_coverage_pct}
-        })
+            # Evidence B: Segmentation Mask Overlay
+            mask_colored = np.zeros_like(rgb)
+            mask_colored[mask > 0] = color_tag
+            blended_mask = cv2.addWeighted(rgb, 0.6, mask_colored, 0.4, 0)
+
+            seg_filename = f"seg_{out_id}.png"
+            seg_path = settings.OUTPUTS_DIR / seg_filename
+            cv2.imwrite(str(seg_path), cv2.cvtColor(blended_mask, cv2.COLOR_RGB2BGR))
+            visual_evidences.append({
+                "title": f"Target Segmentation Mask ({target_coverage_pct}% coverage)",
+                "description": f"Delineated spatial footprint for query target '{target_class.replace('_', ' ')}'.",
+                "image_url": f"/static/outputs/{seg_filename}",
+                "layer_type": "mask",
+                "metadata": {"coverage_pct": target_coverage_pct}
+            })
 
         # 5. Natural Language Synthesis
-        findings = [
-            f"Grounding query target: '{target_class.replace('_', ' ')}' via {method_used}.",
-            f"Successfully localized {detected_count} instance(s) matching spatial/spectral criteria.",
-            f"Aggregate spatial coverage: {target_coverage_pct}% ({target_area_ha} ha of {total_area_ha} ha).",
-            "Bounding coordinates and polygon masks computed."
-        ]
+        if no_water_found:
+            findings = [
+                f"Grounding query target: 'water bodies' via {method_used}.",
+                "No significant water bodies detected (0 ha, 0 regions).",
+            ]
+            nl_answer = "No significant water bodies detected in this image (0.0 ha, 0 regions)."
+        else:
+            findings = [
+                f"Grounding query target: '{target_class.replace('_', ' ')}' via {method_used}.",
+                f"Successfully localized {detected_count} instance(s) matching spatial/spectral criteria.",
+                f"Aggregate spatial coverage: {target_coverage_pct}% ({target_area_ha} ha of {total_area_ha} ha).",
+                "Bounding coordinates and polygon masks computed."
+            ]
 
-        nl_answer = (
-            f"Object localization completed for '{target_class.replace('_', ' ')}' using {method_used}. "
-            f"The system detected and localized {detected_count} candidate region(s) encompassing "
-            f"{target_area_ha} hectares ({target_coverage_pct}% of the {total_area_ha} ha scene). "
-            f"Spatial bounding boxes and segmentation contours have been projected onto the visual evidence canvas."
-        )
+            nl_answer = (
+                f"Object localization completed for '{target_class.replace('_', ' ')}' using {method_used}. "
+                f"The system detected and localized {detected_count} candidate region(s) encompassing "
+                f"{target_area_ha} hectares ({target_coverage_pct}% of the {total_area_ha} ha scene). "
+                f"Spatial bounding boxes and segmentation contours have been projected onto the visual evidence canvas."
+            )
 
         stats = {
             "target_class": target_class,
@@ -240,11 +253,20 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
             "top_box_coordinates": bounding_boxes[:5]
         }
 
-        confidence = (0.86 if used_raster_mask else 0.72) if detected_count > 0 else (0.75 if used_raster_mask else 0.65)
-        confidence_label = f"Baseline Metric ({method_used})"
-        confidence_rationale = (
-            f"Computed using {method_used} and contour extraction for target class '{target_class}' (baseline, not a trained neural detector)."
-        )
+        if used_raster_mask:
+            confidence = 0.86 if detected_count > 0 else 0.75
+            confidence_label = f"Baseline Metric ({method_used})"
+            confidence_rationale = (
+                f"Computed using {method_used} and contour extraction for target class '{target_class}' (baseline, not a trained neural detector)."
+            )
+        else:
+            confidence = 0.58 if detected_count > 0 else 0.50
+            confidence_label = f"RGB Heuristic ({method_used})"
+            confidence_rationale = (
+                f"RGB heuristic, no NIR band, indicative only; computed via {method_used} for '{target_class}'."
+            )
+            for b in bounding_boxes:
+                b["confidence"] = round(min(float(b.get("confidence", 0.55)), 0.60), 2)
 
         tools_used = ["ContourExtractionEngine", "BoundingBoxGrounder"]
         if used_raster_mask:

@@ -16,6 +16,51 @@ NDWI_WATER_THRESHOLD = 0.05  # Matches backend/scripts/eval_metrics.py
 NDVI_VEG_THRESHOLD = 0.2
 
 
+def detect_rgb_water_mask(rgb: np.ndarray) -> np.ndarray:
+    """
+    Strict RGB-only water heuristic (used only when no multispectral raster_path exists).
+    Excludes shadows and dark vegetation canopy via hue (170-260 deg -> H 85..130),
+    minimum saturation (S >= 35), non-shadow brightness (V >= 25), blue dominance
+    (B >= R and B >= G * 0.95), low local texture (std < 18 on 7x7 window),
+    morphological opening, and minimum connected component area (>= 0.2% of image).
+    """
+    h, w = rgb.shape[:2]
+    total_px = max(h * w, 1)
+    r = rgb[:, :, 0].astype(np.float32)
+    g = rgb[:, :, 1].astype(np.float32)
+    b = rgb[:, :, 2].astype(np.float32)
+
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+    hue = hsv[:, :, 0]
+    sat = hsv[:, :, 1]
+    val = hsv[:, :, 2]
+
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    local_mean = cv2.blur(gray, (7, 7))
+    local_sq_mean = cv2.blur(gray * gray, (7, 7))
+    local_std = np.sqrt(np.maximum(0.0, local_sq_mean - local_mean * local_mean))
+
+    raw_mask = (
+        (b >= r)
+        & (b >= g * 0.95)
+        & (hue >= 85)
+        & (hue <= 130)
+        & (sat >= 35)
+        & (val >= 25)
+        & (local_std < 18.0)
+    ).astype(np.uint8) * 255
+
+    raw_mask = cv2.morphologyEx(raw_mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+
+    min_cc_area = max(50, int(total_px * 0.002))
+    num_labels, labels, stats_cc, _ = cv2.connectedComponentsWithStats(raw_mask, connectivity=8)
+    clean_mask = np.zeros((h, w), dtype=bool)
+    for lbl in range(1, num_labels):
+        if stats_cc[lbl, cv2.CC_STAT_AREA] >= min_cc_area:
+            clean_mask[labels == lbl] = True
+    return clean_mask
+
+
 def _read_s2_spectral_masks(
     raster_path: Optional[str],
     band_names: Optional[List[str]],
@@ -193,7 +238,7 @@ class VQAAnalyzer(AnalysisTool):
         else:
             veg_mask = (vari > 0.08)
             veg_pct = round(float((np.sum(veg_mask) / total_pixels) * 100), 2)
-            water_mask = (b > (r * 1.05)) & (r < 90) & (g < 110) & (gray < 100)
+            water_mask = detect_rgb_water_mask(rgb)
             water_pct = round(float((np.sum(water_mask) / total_pixels) * 100), 2)
             bright_built_mask = (gray > 130) & (np.abs(r - b) > 15)
             urban_pct = round(float((np.sum(bright_built_mask) / total_pixels) * 100), 2)
@@ -216,22 +261,22 @@ class VQAAnalyzer(AnalysisTool):
             tools_invoked.insert(0, "GeoTIFF_RasterReader")
 
         if any(w_word in q_lower for w_word in ["water", "river", "lake", "ocean", "sea", "flood", "pond", "paani", "neeru", "neru", "jal"]):
-            if water_pct > 2.0:
+            if water_pct >= 1.0:
                 answer = (
                     f"Yes, distinct water bodies are visible in this scene, covering approximately "
                     f"{water_ha} hectares ({water_pct}% of the {total_ha} ha analyzed area) using {water_method}."
                 )
                 findings.append(f"Identified open water via {water_method}: {water_ha} ha ({water_pct}%).")
-                confidence = 0.88 if using_raster else 0.72
+                confidence = 0.88 if using_raster else 0.58
+                focus_mask = water_mask.astype(np.uint8) * 255
             else:
-                answer = (
-                    f"No significant open water bodies are detected using {water_method} "
-                    f"(coverage is {water_ha} hectares, or {water_pct}%)."
-                )
-                findings.append(f"Low water signature via {water_method}: {water_ha} ha ({water_pct}%).")
-                confidence = 0.82 if using_raster else 0.68
+                water_ha = 0.0
+                water_pct = 0.0
+                answer = "No significant water bodies detected in this image (0.0 ha, 0 regions)."
+                findings.append(f"No contiguous water signature detected via {water_method} (< 1% coverage).")
+                confidence = 0.82 if using_raster else 0.55
+                focus_mask = np.zeros((h, w), dtype=np.uint8)
             confidence_label = f"Baseline Metric ({water_method})"
-            focus_mask = water_mask.astype(np.uint8) * 255
 
         elif any(b_word in q_lower for b_word in ["building", "bilding", "builing", "structure", "house", "urban", "city", "built", "imarat"]):
             if urban_pct > 3.0 or edge_pct > 5.0:
@@ -285,42 +330,45 @@ class VQAAnalyzer(AnalysisTool):
             confidence_label = f"Baseline Metric ({'Sentinel-2 spectral thresholds' if using_raster else 'RGB heuristic'})"
             focus_mask = cv2.Canny(gray, 50, 150)
 
-        # 3. Visual Evidence Generation (Attention / Evidence Heatmap)
+        # 3. Visual Evidence Generation (Attention / Evidence Heatmap) - only when focus_mask is non-empty
         visual_evidences = []
-        out_id = str(uuid.uuid4())[:8]
-
-        # Evidence A: Query Focus / Region of Interest Attention Heatmap
-        focus_blurred = cv2.GaussianBlur(focus_mask, (21, 21), 0)
-        heatmap_roi = cv2.applyColorMap(focus_blurred, cv2.COLORMAP_TURBO)
-        blended_roi = cv2.addWeighted(rgb, 0.5, cv2.cvtColor(heatmap_roi, cv2.COLOR_BGR2RGB), 0.5, 0)
-        
-        vqa_roi_filename = f"vqa_roi_{out_id}.png"
-        vqa_roi_path = settings.OUTPUTS_DIR / vqa_roi_filename
-        cv2.imwrite(str(vqa_roi_path), cv2.cvtColor(blended_roi, cv2.COLOR_RGB2BGR))
-        
-        visual_evidences.append({
-            "title": "Visual Evidence & Query Grounding Heatmap",
-            "description": f"Spatial activation map highlighting areas directly supporting the answer for '{user_query}'.",
-            "image_url": f"/static/outputs/{vqa_roi_filename}",
-            "layer_type": "heatmap",
-            "metadata": {"query": user_query}
-        })
-
-        # Extract top highlight regions from focus_mask for map overlay
         vqa_boxes = []
-        contours, _ = cv2.findContours(focus_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        min_box_area = max(60, int(total_pixels * 0.001))
-        for idx, cnt in enumerate(sorted(contours, key=cv2.contourArea, reverse=True)[:10], start=1):
-            area = cv2.contourArea(cnt)
-            if area < min_box_area:
-                continue
-            x, y, bw, bh = cv2.boundingRect(cnt)
-            vqa_boxes.append({
-                "label": f"Focus Region #{idx}",
-                "confidence": round(confidence, 2),
-                "box": [int(x), int(y), int(x + bw), int(y + bh)],
-                "area_pixels": int(area),
+        if np.any(focus_mask > 0):
+            out_id = str(uuid.uuid4())[:8]
+            focus_blurred = cv2.GaussianBlur(focus_mask, (21, 21), 0)
+            heatmap_roi = cv2.applyColorMap(focus_blurred, cv2.COLORMAP_TURBO)
+            blended_roi = cv2.addWeighted(rgb, 0.5, cv2.cvtColor(heatmap_roi, cv2.COLOR_BGR2RGB), 0.5, 0)
+
+            vqa_roi_filename = f"vqa_roi_{out_id}.png"
+            vqa_roi_path = settings.OUTPUTS_DIR / vqa_roi_filename
+            cv2.imwrite(str(vqa_roi_path), cv2.cvtColor(blended_roi, cv2.COLOR_RGB2BGR))
+
+            visual_evidences.append({
+                "title": "Visual Evidence & Query Grounding Heatmap",
+                "description": f"Spatial activation map highlighting areas directly supporting the answer for '{user_query}'.",
+                "image_url": f"/static/outputs/{vqa_roi_filename}",
+                "layer_type": "heatmap",
+                "metadata": {"query": user_query}
             })
+
+            # Extract top highlight regions from focus_mask for map overlay
+            contours, _ = cv2.findContours(focus_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            min_box_area = max(60, int(total_pixels * 0.001))
+            for idx, cnt in enumerate(sorted(contours, key=cv2.contourArea, reverse=True)[:10], start=1):
+                area = cv2.contourArea(cnt)
+                if area < min_box_area:
+                    continue
+                x, y, bw, bh = cv2.boundingRect(cnt)
+                vqa_boxes.append({
+                    "label": f"Focus Region #{idx}",
+                    "confidence": round(min(confidence, 0.60) if not using_raster else confidence, 2),
+                    "box": [int(x), int(y), int(x + bw), int(y + bh)],
+                    "area_pixels": int(area),
+                })
+
+        if not using_raster:
+            confidence = round(min(confidence, 0.60), 2)
+            confidence_label = f"RGB Heuristic ({water_method if 'water' in q_lower else 'indicative only'})"
 
         stats = {
             "query": user_query,
@@ -348,7 +396,7 @@ class VQAAnalyzer(AnalysisTool):
         confidence_rationale = (
             "Computed from Sentinel-2 GeoTIFF bands via rasterio spectral thresholds (NDWI/NDVI/NDBI) with SCL cloud masking (baseline, not a neural model)."
             if using_raster
-            else "Derived from RGB pixel heuristics (VARI, blue-dominance, Canny edges); baseline method, not a trained neural model."
+            else "RGB heuristic, no NIR band, indicative only; baseline method, not a trained neural model."
         )
 
         return {
