@@ -94,8 +94,15 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
 
   const confidencePct = analysis.confidence ? Math.round(analysis.confidence * 100) : null;
   const stats = analysis.statistics || {};
+  const hectaresUnavailable = stats.hectares_available === false;
   const changedPct = stats.total_change_percentage ?? stats.breakdown?.total_change_pct ?? null;
-  const changedHa = stats.vegetation_loss_hectares ?? stats.water_change_hectares ?? null;
+  const changedHa = hectaresUnavailable
+    ? null
+    : (stats.total_changed_hectares ?? stats.vegetation_loss_hectares ?? stats.water_change_hectares ?? null);
+  const usedPrimaryOnly = Boolean(
+    analysis.secondary_image &&
+    ["SINGLE_IMAGE_ANALYSIS", "OBJECT_LOCALIZATION", "VISUAL_QUESTION_ANSWERING"].includes(analysis.task_type)
+  );
   const vegPct = stats.estimated_vegetation_coverage_pct ?? stats.vegetation_pct ?? null;
   const vegHa = stats.vegetation_area_hectares ?? null;
   const waterPct = stats.water_bodies_pct ?? stats.estimated_water_coverage_pct ?? null;
@@ -211,7 +218,7 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
                       {changedHa !== null ? `${changedHa} ha` : `${changedPct}%`}
                     </span>
                     <span className="text-[10px] text-muted-foreground">
-                      {changedHa !== null ? `${changedPct}%` : "Surface"}
+                      {changedHa !== null ? `${changedPct}%` : hectaresUnavailable ? "Hectares unavailable" : "Surface"}
                     </span>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-border overflow-hidden mt-1">
@@ -289,6 +296,11 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
 
             {/* Natural Language Answer Box */}
             <div className="rounded-xl border border-primary/25 bg-primary/5 p-3.5 space-y-2 relative">
+              {usedPrimaryOnly && (
+                <span className="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                  Answering from the primary image only
+                </span>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
                   <Sparkles className="h-3.5 w-3.5 text-primary" />

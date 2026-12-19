@@ -277,6 +277,16 @@ export function QuickAnalysisWorkspace({ onAnalysisComplete }: QuickAnalysisWork
 
             <div className="border-t border-border" />
 
+            {secondaryRaster &&
+              analysisResult &&
+              ["SINGLE_IMAGE_ANALYSIS", "OBJECT_LOCALIZATION", "VISUAL_QUESTION_ANSWERING"].includes(analysisResult.task_type) && (
+                <div className="flex items-center">
+                  <span className="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                    Answering from the primary image only
+                  </span>
+                </div>
+              )}
+
             <ChatThread
               messages={messages}
               isLoading={isLoading}

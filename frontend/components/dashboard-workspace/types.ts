@@ -54,22 +54,28 @@ export function extractWorkspaceMetrics(analysis: AnalysisResponse | null): Work
       : "—";
 
   const rawLossHa =
-    stats.loss_hectares ??
-    stats.vegetation_loss_ha ??
-    stats.changed_area_ha ??
-    stats.target_area_hectares ??
-    stats.water_area_hectares ??
-    stats.vegetation_area_hectares ??
-    stats.total_area_hectares ??
-    stats.total_area_ha ??
-    stats.area_ha;
+    stats.hectares_available === false
+      ? null
+      : (stats.total_changed_hectares ??
+        stats.vegetation_loss_hectares ??
+        stats.loss_hectares ??
+        stats.vegetation_loss_ha ??
+        stats.changed_area_ha ??
+        stats.target_area_hectares ??
+        stats.water_area_hectares ??
+        stats.vegetation_area_hectares ??
+        stats.total_area_hectares ??
+        stats.total_area_ha ??
+        stats.area_ha);
 
   const lossHectares =
     typeof rawLossHa === "number" && Number.isFinite(rawLossHa)
       ? `${Math.round(rawLossHa)} ha`
-      : typeof breakdown.vegetation_loss_pct === "number"
-        ? `${breakdown.vegetation_loss_pct.toFixed(1)}%`
-        : "—";
+      : stats.hectares_available === false
+        ? "Hectares unavailable"
+        : typeof breakdown.vegetation_loss_pct === "number"
+          ? `${breakdown.vegetation_loss_pct.toFixed(1)}%`
+          : "—";
 
   const rawConf = analysis.confidence;
   const confidence =
