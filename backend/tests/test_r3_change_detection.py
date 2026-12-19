@@ -100,3 +100,34 @@ def test_change_detection_png_pair_reports_hectares_unavailable(tmp_path: Path):
     assert res["statistics"]["hectares_available"] is False
     assert "total_changed_hectares" not in res["statistics"]
     assert "area in hectares unavailable: this image has no ground resolution" in res["natural_language_answer"].lower()
+
+
+def test_change_detection_four_intents_produce_distinct_answers_and_overlays(tmp_path: Path):
+    from backend.app.utils.sample_generator import generate_sample_datasets
+    samples = generate_sample_datasets()
+    t1 = str(samples["urban_expansion"]["before"])
+    t2 = str(samples["urban_expansion"]["after"])
+
+    analyzer = ChangeDetectionAnalyzer()
+    r_gen = analyzer.execute({"primary_image_path": t1, "secondary_image_path": t2, "user_query": "what changed?"})
+    r_area = analyzer.execute({"primary_image_path": t1, "secondary_image_path": t2, "user_query": "Calculate changed area"})
+    r_urb = analyzer.execute({"primary_image_path": t1, "secondary_image_path": t2, "user_query": "Detect urban expansion"})
+    r_veg = analyzer.execute({"primary_image_path": t1, "secondary_image_path": t2, "user_query": "Compare vegetation coverage"})
+
+    # Distinct leading sentences and overlay titles
+    leads = {
+        r_gen["natural_language_answer"].split(".")[0],
+        r_area["natural_language_answer"].split(".")[0],
+        r_urb["natural_language_answer"].split(".")[0],
+        r_veg["natural_language_answer"].split(".")[0],
+    }
+    assert len(leads) == 4
+    assert "structural-change class, not a verified building count" in r_urb["natural_language_answer"].lower()
+    assert r_veg["visual_evidences"][0]["title"] != r_urb["visual_evidences"][0]["title"]
+    assert r_gen["visual_evidences"][0]["image_url"] != r_urb["visual_evidences"][0]["image_url"]
+
+    # Underlying totals stay consistent across all 4 questions
+    totals = {r["statistics"]["total_change_percentage"] for r in (r_gen, r_area, r_urb, r_veg)}
+    assert len(totals) == 1
+    for r in (r_gen, r_area, r_urb, r_veg):
+        assert "area in hectares unavailable" in r["natural_language_answer"].lower()

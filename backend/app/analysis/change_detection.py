@@ -186,36 +186,16 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         change_pct = round(float((changed_pixels / total_pixels) * 100), 2)
         mean_abs_diff = round(float(np.mean(abs_diff)), 2)
 
-        # 5. Connected Component Analysis / Clustering for Bounding Boxes
-        num_labels, labels, stats_cc, centroids = cv2.connectedComponentsWithStats(cleaned_mask, connectivity=8)
-        
-        bounding_boxes = []
-        min_cluster_area = max(50, int(total_pixels * 0.0005))  # filter tiny noise
-        
-        major_clusters = 0
-        for i in range(1, num_labels):
-            area = stats_cc[i, cv2.CC_STAT_AREA]
-            if area >= min_cluster_area:
-                major_clusters += 1
-                x = int(stats_cc[i, cv2.CC_STAT_LEFT])
-                y = int(stats_cc[i, cv2.CC_STAT_TOP])
-                w = int(stats_cc[i, cv2.CC_STAT_WIDTH])
-                h = int(stats_cc[i, cv2.CC_STAT_HEIGHT])
-                bounding_boxes.append({
-                    "label": f"Change Region #{major_clusters}",
-                    "confidence": round(min(0.95, 0.70 + (area / total_pixels) * 0.5), 2),
-                    "box": [x, y, x + w, y + h],
-                    "area_pixels": int(area)
-                })
-
-        # 6. Spectral Trend Analysis on Changed Pixels (Vegetation vs Urban vs Water proxy)
-        # VARI_A vs VARI_B
+        # 5. Spectral Trend Analysis on Changed Pixels (Vegetation vs Urban vs Water proxy)
         r_a, g_a, b_a = rgb_a[:, :, 0].astype(float), rgb_a[:, :, 1].astype(float), rgb_a[:, :, 2].astype(float)
         r_b, g_b, b_b = rgb_b[:, :, 0].astype(float), rgb_b[:, :, 1].astype(float), rgb_b[:, :, 2].astype(float)
-        
+
         vari_a = (g_a - r_a) / (g_a + r_a - b_a + 1e-6)
         vari_b = (g_b - r_b) / (g_b + r_b - b_b + 1e-6)
         vari_diff = vari_b - vari_a
+
+        veg_cov_t1_pct = round(float(np.mean(vari_a > 0.15) * 100), 2)
+        veg_cov_t2_pct = round(float(np.mean(vari_b > 0.15) * 100), 2)
 
         # Categorize changes
         veg_gain_mask = (cleaned_mask > 0) & (vari_diff > 0.15)
@@ -226,29 +206,78 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         veg_loss_pct = round(float((np.sum(veg_loss_mask) / total_pixels) * 100), 2)
         structural_pct = round(float((np.sum(structural_mask) / total_pixels) * 100), 2)
 
-        # 7. Generate Visual Evidences
+        # 5b. Question Intent -> Overlay & Bounding Boxes
+        q_lower = (inputs.get("user_query") or "").lower()
+        if any(k in q_lower for k in ("urban", "expansion", "building", "built-up", "built up", "growth", "new structure")):
+            query_intent = "urban"
+            intent_mask = (structural_mask.astype(np.uint8)) * 255
+            box_prefix = "Structural Change"
+        elif any(k in q_lower for k in ("vegetation", "green cover", "canopy", "forest", "tree", "crop", "deforest")):
+            query_intent = "vegetation"
+            intent_mask = ((veg_loss_mask | veg_gain_mask).astype(np.uint8)) * 255
+            box_prefix = "Vegetation Change"
+        elif any(k in q_lower for k in ("changed area", "how much changed", "percentage of changed", "calculate changed", "area changed")):
+            query_intent = "changed_area"
+            intent_mask = cleaned_mask
+            box_prefix = "Change Region"
+        else:
+            query_intent = "general"
+            intent_mask = cleaned_mask
+            box_prefix = "Change Region"
+
+        num_labels, labels, stats_cc, centroids = cv2.connectedComponentsWithStats(intent_mask, connectivity=8)
+        bounding_boxes = []
+        min_cluster_area = max(50, int(total_pixels * 0.0005))
+
+        major_clusters = 0
+        for i in range(1, num_labels):
+            area = stats_cc[i, cv2.CC_STAT_AREA]
+            if area >= min_cluster_area:
+                major_clusters += 1
+                x = int(stats_cc[i, cv2.CC_STAT_LEFT])
+                y = int(stats_cc[i, cv2.CC_STAT_TOP])
+                bw = int(stats_cc[i, cv2.CC_STAT_WIDTH])
+                bh = int(stats_cc[i, cv2.CC_STAT_HEIGHT])
+                bounding_boxes.append({
+                    "label": f"{box_prefix} #{major_clusters}",
+                    "confidence": round(min(0.95, 0.70 + (area / total_pixels) * 0.5), 2),
+                    "box": [x, y, x + bw, y + bh],
+                    "area_pixels": int(area),
+                })
+
+        # 7. Generate Visual Evidences (tailored overlay per intent)
         visual_evidences = []
         out_id = str(uuid.uuid4())[:8]
 
-        # Evidence A: Multi-class Color Change Map Overlay
         change_overlay = rgb_b.copy()
-        # Red for vegetation loss / clearing, Green for growth, Yellow/Amber for structural/built change
-        change_overlay[veg_loss_mask] = [239, 68, 68]      # Red
-        change_overlay[veg_gain_mask] = [16, 185, 129]     # Green
-        change_overlay[structural_mask] = [245, 158, 11]   # Amber / Yellow
-        
+        if query_intent == "urban":
+            change_overlay[structural_mask] = [245, 158, 11]  # Amber structural change only
+            overlay_title = "Structural & Urban Expansion Overlay"
+            overlay_desc = f"Amber = structural/built-up change class ({structural_pct}%)."
+        elif query_intent == "vegetation":
+            change_overlay[veg_loss_mask] = [239, 68, 68]      # Red loss
+            change_overlay[veg_gain_mask] = [16, 185, 129]     # Green gain
+            overlay_title = "Vegetation Gain & Loss Overlay"
+            overlay_desc = f"Red = vegetation loss ({veg_loss_pct}%), Green = vegetation gain ({veg_gain_pct}%)."
+        else:
+            change_overlay[veg_loss_mask] = [239, 68, 68]      # Red
+            change_overlay[veg_gain_mask] = [16, 185, 129]     # Green
+            change_overlay[structural_mask] = [245, 158, 11]   # Amber / Yellow
+            overlay_title = "Categorized Bi-temporal Change Map"
+            overlay_desc = f"Multi-class change overlay: Red = vegetation clearing/loss ({veg_loss_pct}%), Green = vegetation growth ({veg_gain_pct}%), Amber = structural/soil modification ({structural_pct}%)."
+
         blended_change = cv2.addWeighted(rgb_b, 0.4, change_overlay, 0.6, 0)
-        
+
         change_map_filename = f"change_map_{out_id}.png"
         change_map_path = settings.OUTPUTS_DIR / change_map_filename
         cv2.imwrite(str(change_map_path), cv2.cvtColor(blended_change, cv2.COLOR_RGB2BGR))
-        
+
         visual_evidences.append({
-            "title": "Categorized Bi-temporal Change Map",
-            "description": f"Multi-class change overlay: Red = vegetation clearing/loss ({veg_loss_pct}%), Green = vegetation growth ({veg_gain_pct}%), Amber = structural/soil modification ({structural_pct}%).",
+            "title": overlay_title,
+            "description": overlay_desc,
             "image_url": f"/static/outputs/{change_map_filename}",
             "layer_type": "overlay",
-            "metadata": {"total_change_pct": change_pct}
+            "metadata": {"total_change_pct": change_pct, "query_intent": query_intent}
         })
 
         # Evidence B: SSIM Structural Inverted Heatmap
@@ -277,23 +306,15 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             "metadata": {"changed_pixels": changed_pixels}
         })
 
-        # 8. Natural Language Synthesis & Findings
+        # 8. Natural Language Synthesis & Findings (question-focused)
         findings = [
             f"Total surface change detected: {change_pct}% ({changed_pixels:,} pixels).",
             f"Global structural similarity (SSIM): {round(score * 100, 2)}%.",
-            f"Detected {major_clusters} major spatial change cluster(s).",
+            f"Detected {major_clusters} spatial cluster(s) matching query intent '{query_intent}'.",
             f"Spectral categorization: {structural_pct}% structural/soil alteration, {veg_loss_pct}% vegetation loss, {veg_gain_pct}% green vegetation gain.",
+            f"Vegetation cover (VARI > 0.15): {veg_cov_t1_pct}% at T1 → {veg_cov_t2_pct}% at T2.",
             "Methodology: Pixel-level & structural radiometric divergence (Registration + SSIM + Otsu Adaptive Thresholding)."
         ]
-
-        nl_answer = (
-            f"Bi-temporal change detection analysis identified surface modifications across {change_pct}% of the scene "
-            f"({major_clusters} distinct spatial clusters). "
-            f"The global structural similarity between T1 and T2 is {round(score * 100, 2)}%. "
-            f"Spectral divergence indicates {structural_pct}% structural/ground surface alterations, "
-            f"{veg_loss_pct}% vegetation loss/clearing, and {veg_gain_pct}% green vegetation expansion. "
-            f"[Note: Pixel-level radiometric change verified via SSIM & Otsu morphology]."
-        )
 
         stats = {
             "total_change_percentage": change_pct,
@@ -301,6 +322,9 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             "global_ssim": round(score, 4),
             "mean_radiometric_diff": mean_abs_diff,
             "major_change_clusters": major_clusters,
+            "vegetation_coverage_t1_pct": veg_cov_t1_pct,
+            "vegetation_coverage_t2_pct": veg_cov_t2_pct,
+            "query_intent": query_intent,
             "breakdown": {
                 "structural_or_urban_change_pct": structural_pct,
                 "vegetation_loss_pct": veg_loss_pct,
@@ -311,6 +335,7 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         primary_raster = inputs.get("raster_path")
         gsd_m = inputs.get("gsd_m")
         has_known_gsd = bool((primary_raster and os.path.exists(primary_raster)) or (gsd_m is not None and gsd_m > 0))
+        total_changed_ha = veg_loss_ha_rgb = veg_gain_ha_rgb = structural_ha = None
 
         if has_known_gsd:
             px_area_m2 = get_pixel_area_m2(primary_raster, gsd_m)
@@ -330,15 +355,10 @@ class ChangeDetectionAnalyzer(AnalysisTool):
                 f"Area measurements: {total_changed_ha} ha total changed "
                 f"({structural_ha} ha structural, {veg_loss_ha_rgb} ha vegetation loss, {veg_gain_ha_rgb} ha vegetation gain)."
             )
-            nl_answer += (
-                f" Changed area totals {total_changed_ha} ha "
-                f"({structural_ha} ha structural, {veg_loss_ha_rgb} ha vegetation loss, {veg_gain_ha_rgb} ha vegetation gain)."
-            )
         else:
             stats["hectares_available"] = False
             no_gsd_msg = "Area in hectares unavailable: this image has no ground resolution. Showing percentages only."
             findings.append(no_gsd_msg)
-            nl_answer += f" {no_gsd_msg}"
 
         tools_invoked = ["BiTemporalAligner", "SSIM_StructuralEngine", "OtsuMorphologicalFilter", "SpectralShiftClassifier"]
         geo_metrics = self._compute_bi_temporal_indices(
@@ -357,22 +377,73 @@ class ChangeDetectionAnalyzer(AnalysisTool):
                 f"(Δ {geo_metrics['ndvi_delta']:+.4f}), vegetation loss: {geo_metrics['vegetation_loss_hectares']} ha, "
                 f"vegetation gain: {geo_metrics['vegetation_gain_hectares']} ha{reproj_note}."
             )
+            if "mean_ndwi_t1" in geo_metrics:
+                findings.append(
+                    f"GeoTIFF NDWI delta: {geo_metrics['mean_ndwi_t1']} → {geo_metrics['mean_ndwi_t2']} "
+                    f"(Δ {geo_metrics['ndwi_delta']:+.4f}), water change: {geo_metrics['water_change_hectares']} ha."
+                )
+
+        # Build question-focused natural_language_answer from computed values only
+        if query_intent == "changed_area":
+            lead = f"Total changed area is {total_changed_ha} ha ({change_pct}% of the scene)" if has_known_gsd else f"Total changed area is {change_pct}% of the scene ({changed_pixels:,} pixels)"
+            bd = (
+                f"{structural_ha} ha ({structural_pct}%) structural, {veg_loss_ha_rgb} ha ({veg_loss_pct}%) vegetation loss, and {veg_gain_ha_rgb} ha ({veg_gain_pct}%) vegetation gain"
+                if has_known_gsd
+                else f"{structural_pct}% structural/ground alteration, {veg_loss_pct}% vegetation loss, and {veg_gain_pct}% vegetation gain"
+            )
+            nl_answer = f"{lead} across {major_clusters} region(s): {bd}."
+        elif query_intent == "urban":
+            lead = f"Structural/built-up change covers {structural_ha} ha ({structural_pct}% of the scene)" if has_known_gsd else f"Structural/built-up change covers {structural_pct}% of the scene"
+            nl_answer = (
+                f"{lead} across {major_clusters} detected cluster(s). "
+                f"Note: this reflects the spectral structural-change class, not a verified building count."
+            )
+        elif query_intent == "vegetation":
+            if geo_metrics:
+                nl_answer = (
+                    f"Mean NDVI shifted from {geo_metrics['mean_ndvi_t1']} at T1 to {geo_metrics['mean_ndvi_t2']} at T2 "
+                    f"(Δ {geo_metrics['ndvi_delta']:+.4f}), with {geo_metrics['vegetation_gain_hectares']} ha ({veg_gain_pct}%) vegetation gain "
+                    f"and {geo_metrics['vegetation_loss_hectares']} ha ({veg_loss_pct}%) vegetation loss."
+                )
+            else:
+                v_gain_str = f"{veg_gain_ha_rgb} ha ({veg_gain_pct}%)" if has_known_gsd else f"{veg_gain_pct}%"
+                v_loss_str = f"{veg_loss_ha_rgb} ha ({veg_loss_pct}%)" if has_known_gsd else f"{veg_loss_pct}%"
+                nl_answer = (
+                    f"Green vegetation coverage changed from {veg_cov_t1_pct}% at T1 to {veg_cov_t2_pct}% at T2 (VARI > 0.15), "
+                    f"with {v_gain_str} vegetation gain and {v_loss_str} vegetation loss across {major_clusters} region(s)."
+                )
+        else:
+            nl_answer = (
+                f"Bi-temporal change detection analysis identified surface modifications across {change_pct}% of the scene "
+                f"({major_clusters} distinct spatial clusters). "
+                f"The global structural similarity between T1 and T2 is {round(score * 100, 2)}%. "
+                f"Spectral divergence indicates {structural_pct}% structural/ground surface alterations, "
+                f"{veg_loss_pct}% vegetation loss/clearing, and {veg_gain_pct}% green vegetation expansion. "
+                f"[Note: Pixel-level radiometric change verified via SSIM & Otsu morphology]."
+            )
+            if has_known_gsd:
+                nl_answer += (
+                    f" Changed area totals {total_changed_ha} ha "
+                    f"({structural_ha} ha structural, {veg_loss_ha_rgb} ha vegetation loss, {veg_gain_ha_rgb} ha vegetation gain)."
+                )
+
+        if geo_metrics and query_intent != "vegetation":
+            reproj_note = " (T2 reprojected/resampled onto T1 grid via rasterio.warp)" if geo_metrics.get("reprojected_t2") else ""
             nl_answer += (
                 f" Rasterio spectral delta{reproj_note}: mean NDVI {geo_metrics['mean_ndvi_t1']} → {geo_metrics['mean_ndvi_t2']} "
                 f"(Δ {geo_metrics['ndvi_delta']:+.4f}, {geo_metrics['vegetation_loss_hectares']} ha vegetation loss, "
                 f"{geo_metrics['vegetation_gain_hectares']} ha vegetation gain)"
             )
             if "mean_ndwi_t1" in geo_metrics:
-                findings.append(
-                    f"GeoTIFF NDWI delta: {geo_metrics['mean_ndwi_t1']} → {geo_metrics['mean_ndwi_t2']} "
-                    f"(Δ {geo_metrics['ndwi_delta']:+.4f}), water change: {geo_metrics['water_change_hectares']} ha."
-                )
                 nl_answer += (
                     f" and mean NDWI {geo_metrics['mean_ndwi_t1']} → {geo_metrics['mean_ndwi_t2']} "
                     f"(Δ {geo_metrics['ndwi_delta']:+.4f}, {geo_metrics['water_change_hectares']} ha water change)."
                 )
             else:
                 nl_answer += "."
+
+        if not has_known_gsd:
+            nl_answer += " Area in hectares unavailable: this image has no ground resolution. Showing percentages only."
 
         # Confidence: High statistical confidence for pixel/radiometric difference
         confidence = round(0.85 + min(0.10, score * 0.1), 2)
