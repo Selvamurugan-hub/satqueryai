@@ -47,9 +47,11 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         with rasterio.open(str(raster_t2)) as src2:
             raw2 = src2.read().astype(np.float32)
             nodata2 = src2.nodata
+            reprojected_t2 = False
             if (src2.height, src2.width) == (h1, w1) and src2.crs == crs1 and src2.transform == tr1:
                 arr2 = raw2
             else:
+                reprojected_t2 = True
                 arr2 = np.zeros((raw2.shape[0], h1, w1), dtype=np.float32)
                 for i in range(raw2.shape[0]):
                     reproject(
@@ -92,13 +94,17 @@ class ChangeDetectionAnalyzer(AnalysisTool):
 
         px_area_m2 = get_pixel_area_m2(raster_t1, gsd_m)
         veg_loss_mask = valid & ((ndvi2 - ndvi1) < -0.15)
+        veg_gain_mask = valid & ((ndvi2 - ndvi1) > 0.15)
         veg_loss_ha = pixels_to_hectares(int(np.sum(veg_loss_mask)), px_area_m2)
+        veg_gain_ha = pixels_to_hectares(int(np.sum(veg_gain_mask)), px_area_m2)
 
         out: Dict[str, Any] = {
             "mean_ndvi_t1": mean_ndvi_t1,
             "mean_ndvi_t2": mean_ndvi_t2,
             "ndvi_delta": ndvi_delta,
             "vegetation_loss_hectares": veg_loss_ha,
+            "vegetation_gain_hectares": veg_gain_ha,
+            "reprojected_t2": reprojected_t2,
             "pixel_area_m2": round(px_area_m2, 2),
         }
 
@@ -313,13 +319,16 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         if geo_metrics:
             stats.update(geo_metrics)
             tools_invoked.append("Rasterio_NDVI_NDWI_Delta")
+            reproj_note = " (T2 reprojected/resampled onto T1 grid via rasterio.warp)" if geo_metrics.get("reprojected_t2") else ""
             findings.append(
                 f"GeoTIFF NDVI delta: {geo_metrics['mean_ndvi_t1']} → {geo_metrics['mean_ndvi_t2']} "
-                f"(Δ {geo_metrics['ndvi_delta']:+.4f}), vegetation loss: {geo_metrics['vegetation_loss_hectares']} ha."
+                f"(Δ {geo_metrics['ndvi_delta']:+.4f}), vegetation loss: {geo_metrics['vegetation_loss_hectares']} ha, "
+                f"vegetation gain: {geo_metrics['vegetation_gain_hectares']} ha{reproj_note}."
             )
             nl_answer += (
-                f" Rasterio spectral delta: mean NDVI {geo_metrics['mean_ndvi_t1']} → {geo_metrics['mean_ndvi_t2']} "
-                f"(Δ {geo_metrics['ndvi_delta']:+.4f}, {geo_metrics['vegetation_loss_hectares']} ha vegetation loss)"
+                f" Rasterio spectral delta{reproj_note}: mean NDVI {geo_metrics['mean_ndvi_t1']} → {geo_metrics['mean_ndvi_t2']} "
+                f"(Δ {geo_metrics['ndvi_delta']:+.4f}, {geo_metrics['vegetation_loss_hectares']} ha vegetation loss, "
+                f"{geo_metrics['vegetation_gain_hectares']} ha vegetation gain)"
             )
             if "mean_ndwi_t1" in geo_metrics:
                 findings.append(

@@ -74,6 +74,8 @@ def test_change_detection_rasterio_ndvi_ndwi_and_hectares(tmp_path: Path):
     assert stats["mean_ndvi_t2"] < stats["mean_ndvi_t1"]
     assert stats["ndvi_delta"] < 0
     assert stats["vegetation_loss_hectares"] >= 8.0
+    assert "vegetation_gain_hectares" in stats
+    assert stats["reprojected_t2"] is False
     assert stats["mean_ndwi_t2"] > stats["mean_ndwi_t1"]
     assert stats["water_change_hectares"] >= 1.0
     assert "Rasterio_NDVI_NDWI_Delta" in res["tools_invoked"]
