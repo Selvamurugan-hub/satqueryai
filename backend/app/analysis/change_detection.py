@@ -175,9 +175,10 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         for ch in range(3):
             ca = rgb_a[:, :, ch].astype(np.float32)
             cb = rgb_b_norm[:, :, ch]
+            std_a = float(np.std(ca))
             std_b = float(np.std(cb))
-            if std_b > 1e-3:
-                rgb_b_norm[:, :, ch] = (cb - float(np.mean(cb))) * (float(np.std(ca)) / std_b) + float(np.mean(ca))
+            if std_a > 1.0 and std_b > 1.0:
+                rgb_b_norm[:, :, ch] = (cb - float(np.mean(cb))) * (std_a / std_b) + float(np.mean(ca))
         rgb_b_norm = np.clip(rgb_b_norm, 0, 255).astype(np.uint8)
 
         gray_a = cv2.cvtColor(rgb_a, cv2.COLOR_RGB2GRAY)
