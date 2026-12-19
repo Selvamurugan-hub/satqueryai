@@ -1,8 +1,14 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowUpRight, Sparkles } from "lucide-react";
+
+const ResultMapOverlay = dynamic(
+  () => import("@/components/stac/ResultMapOverlay"),
+  { ssr: false }
+);
 import { AnalysisResponse, ImageMetadata } from "@/types";
 import { analyzeQuery, loadSamplePreset, uploadImage } from "@/lib/api";
 import { useLanguage } from "@/lib/i18n";
@@ -323,6 +329,13 @@ export function QuickAnalysisWorkspace({ onAnalysisComplete }: QuickAnalysisWork
               onPresetRun={handlePresetRun}
               loadingPresetKey={loadingPresetKey}
             />
+            {primaryRaster?.bounds && primaryRaster.bounds.length === 4 && (
+              <ResultMapOverlay
+                primaryImage={primaryRaster}
+                boundingBoxes={analysisResult?.bounding_boxes}
+                taskType={analysisResult?.task_type}
+              />
+            )}
           </div>
         </div>
       </div>
