@@ -98,6 +98,78 @@ def test_localization_uses_s2_water_and_honest_building_heuristic(tmp_path):
             "gsd_m": 10.0,
         }
     )
-    assert "edge and brightness heuristic" in bldg_res["natural_language_answer"].lower()
-    assert "excluding ndwi water" in bldg_res["natural_language_answer"].lower()
+    assert "indicative only" in bldg_res["natural_language_answer"].lower()
+    assert bldg_res["confidence"] <= 0.60
     assert bldg_res["is_baseline"] is True
+
+
+def test_localization_multiband_builtup_excludes_soil_veg_water_and_caps_boxes(tmp_path):
+    """Synthetic 6-band Sentinel-2 GeoTIFF with built-up, bare-soil, vegetation, and water patches."""
+    h, w = 100, 100  # 10,000 px
+    arr = np.zeros((6, h, w), dtype=np.uint16)
+    arr[0, :, :] = 400   # blue
+    arr[1, :, :] = 650   # green
+    arr[2, :, :] = 400   # red
+    arr[3, :, :] = 3200  # nir (vegetation)
+    arr[4, :, :] = 900   # swir16
+    arr[5, :, :] = 4     # scl (veg)
+
+    # Water patch (top-right): high green, very low NIR
+    arr[0, :30, 60:] = 700
+    arr[1, :30, 60:] = 1500
+    arr[2, :30, 60:] = 500
+    arr[3, :30, 60:] = 200
+    arr[4, :30, 60:] = 150
+    arr[5, :30, 60:] = 6  # scl water
+
+    # Bare soil patch (bottom-left): high SWIR + high Red -> high BSI (> 0.18)
+    arr[0, 60:, :40] = 600
+    arr[1, 60:, :40] = 1100
+    arr[2, 60:, :40] = 1900
+    arr[3, 60:, :40] = 1600
+    arr[4, 60:, :40] = 3200
+    arr[5, 60:, :40] = 5  # scl bare soil
+
+    # Built-up patch (center 18x18 = 324 px = 3.24% <= 5%): SWIR > NIR, NDBI > 0, BSI < 0.18
+    arr[0, 40:58, 40:58] = 1200
+    arr[1, 40:58, 40:58] = 1300
+    arr[2, 40:58, 40:58] = 1350
+    arr[3, 40:58, 40:58] = 1400
+    arr[4, 40:58, 40:58] = 2100
+    arr[5, 40:58, 40:58] = 5
+
+    tif_path = tmp_path / "s2_6band.tif"
+    with rasterio.open(
+        tif_path,
+        "w",
+        driver="GTiff",
+        height=h,
+        width=w,
+        count=6,
+        dtype=np.uint16,
+        crs="EPSG:4326",
+        transform=from_bounds(80.2, 13.5, 80.21, 13.51, w, h),
+    ) as dst:
+        dst.write(arr)
+
+    rgb = np.full((h, w, 3), [50, 120, 50], dtype=np.uint8)
+    rgb[40:58, 40:58] = [190, 190, 195]
+    rgb[42:56:2, 42:56:2] = [80, 80, 85]
+    rgb[60:, :40] = [170, 120, 80]
+    preview_path = tmp_path / "s2_6band_preview.png"
+    cv2.imwrite(str(preview_path), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+
+    res = ObjectLocalizationAnalyzer().execute({
+        "primary_image_path": str(preview_path),
+        "raster_path": str(tif_path),
+        "band_names": ["blue", "green", "red", "nir", "swir16", "scl"],
+        "user_query": "where are the buildings?",
+        "gsd_m": 10.0,
+    })
+    assert "ndbi/ndvi spectral index on sentinel-2 bands" in res["natural_language_answer"].lower()
+    assert res["confidence"] <= 0.70
+    assert 1 <= len(res["bounding_boxes"]) <= 20
+    for b in res["bounding_boxes"]:
+        x1, y1, x2, y2 = b["box"]
+        assert (x2 - x1) * (y2 - y1) <= h * w * 0.05
+        assert x1 >= 30 and y1 >= 30 and x2 <= 65 and y2 <= 65
