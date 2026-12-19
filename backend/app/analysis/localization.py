@@ -70,6 +70,14 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
             bright_struct = (gray > 120) | (np.abs(r - b) > 20)
             mask = ((closed_edges > 0) & bright_struct).astype(np.uint8) * 255
             mask = cv2.morphologyEx(mask, cv2.MORPH_DILATE, np.ones((3, 3), np.uint8))
+            if s2 is not None:
+                excl = s2["water_mask"] | s2["scl_excluded_mask"]
+                excl_u8 = excl.astype(np.uint8)
+                if excl_u8.shape[:2] != (h, w):
+                    excl_u8 = cv2.resize(excl_u8, (w, h), interpolation=cv2.INTER_NEAREST)
+                mask[excl_u8 > 0] = 0
+                method_used = "edge and brightness heuristic (excluding NDWI water and SCL cloud/shadow)"
+                used_raster_mask = True
 
         elif target_class == "water_bodies":
             color_tag = [59, 130, 246]  # Blue

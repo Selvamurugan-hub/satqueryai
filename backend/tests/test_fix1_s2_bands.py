@@ -99,4 +99,5 @@ def test_localization_uses_s2_water_and_honest_building_heuristic(tmp_path):
         }
     )
     assert "edge and brightness heuristic" in bldg_res["natural_language_answer"].lower()
+    assert "excluding ndwi water" in bldg_res["natural_language_answer"].lower()
     assert bldg_res["is_baseline"] is True

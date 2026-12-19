@@ -52,9 +52,11 @@ def _read_s2_spectral_masks(
         base_valid &= (green != nodata) & (nir != nodata)
 
     cloud_masked_pct = 0.0
+    scl_excluded_mask = np.zeros((r_h, r_w), dtype=bool)
     if "scl" in names:
         scl = arr[names.index("scl")].astype(np.int32)
         cloud_or_shadow = np.isin(scl, SCL_CLOUD_SHADOW_CLASSES)
+        scl_excluded_mask = cloud_or_shadow | (scl <= 0)
         cloud_masked_pct = round(float(np.mean(cloud_or_shadow) * 100.0), 2)
         base_valid &= (scl > 0) & (~cloud_or_shadow)
 
@@ -92,6 +94,7 @@ def _read_s2_spectral_masks(
         "water_mask": water_mask,
         "veg_mask": veg_mask,
         "built_mask": built_mask,
+        "scl_excluded_mask": scl_excluded_mask,
         "mean_ndwi": round(float(np.mean(ndwi[valid_w])) if np.any(valid_w) else 0.0, 4),
         "mean_ndvi": mean_ndvi,
         "mean_ndbi": mean_ndbi,
