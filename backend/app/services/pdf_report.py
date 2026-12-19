@@ -191,9 +191,60 @@ def generate_pdf_report(analysis_data: dict, primary_img_path: str, secondary_im
         story.append(t_img)
         story.append(Spacer(1, 10))
 
-    # 5. Execution Summary & Telemetry
+    # 5. Quantitative Metrics (Hectares, NDVI/NDWI) & Bounding Boxes
+    stats = analysis_data.get("statistics") or {}
+    bboxes = analysis_data.get("bounding_boxes") or []
+    metric_rows = []
+    for key, val in stats.items():
+        if isinstance(val, (dict, list)) or key == "query":
+            continue
+        if any(k in key for k in ("hectare", "ndvi", "ndwi", "ndbi", "change_percentage", "ssim", "coverage", "pixel_area")):
+            label = escape(key.replace("_", " ").title())
+            metric_rows.append([Paragraph(f"<b>{label}</b>", body_style), Paragraph(escape(str(val)), body_style)])
+
+    if metric_rows or bboxes:
+        story.append(Paragraph("3. Quantitative Metrics & Spatial Regions", section_heading))
+        if metric_rows:
+            t_stats = Table(
+                [[Paragraph("<b>Metric</b>", bold_body_style), Paragraph("<b>Value</b>", bold_body_style)]] + metric_rows,
+                colWidths=[3.2*inch, 3.8*inch],
+            )
+            t_stats.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#E2E8F0')),
+                ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+                ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E2E8F0')),
+                ('PADDING', (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_stats)
+            story.append(Spacer(1, 8))
+
+        if bboxes:
+            box_rows = [[
+                Paragraph("<b>Region</b>", bold_body_style),
+                Paragraph("<b>Box [x1,y1,x2,y2]</b>", bold_body_style),
+                Paragraph("<b>Pixels</b>", bold_body_style),
+                Paragraph("<b>Conf.</b>", bold_body_style),
+            ]]
+            for b in bboxes[:10]:
+                box_rows.append([
+                    Paragraph(escape(str(b.get("label", ""))), body_style),
+                    Paragraph(escape(str(b.get("box", []))), body_style),
+                    Paragraph(escape(str(b.get("area_pixels", ""))), body_style),
+                    Paragraph(escape(f"{round(float(b.get('confidence', 0)) * 100)}%"), body_style),
+                ])
+            t_boxes = Table(box_rows, colWidths=[2.3*inch, 2.3*inch, 1.3*inch, 1.1*inch])
+            t_boxes.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#E2E8F0')),
+                ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+                ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E2E8F0')),
+                ('PADDING', (0, 0), (-1, -1), 4),
+            ]))
+            story.append(t_boxes)
+            story.append(Spacer(1, 10))
+
+    # 6. Execution Summary & Telemetry
     exec_summary = analysis_data.get("execution_summary", {})
-    story.append(Paragraph("3. Agentic Execution Summary & Verification", section_heading))
+    story.append(Paragraph("4. Agentic Execution Summary & Verification", section_heading))
     
     tools_str = ", ".join(exec_summary.get("tools_invoked", []))
     exec_time = exec_summary.get("execution_time_seconds", 0.0)
