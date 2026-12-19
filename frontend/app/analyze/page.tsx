@@ -20,6 +20,15 @@ import { AIInsightsPanel } from "@/components/analyze/AIInsightsPanel";
 import { StatisticsPanel } from "@/components/analyze/StatisticsPanel";
 import { analyzeQuery, fetchAnalysisDetail, fetchAssetDetail, loadSamplePreset } from "@/lib/api";
 import { useLanguage } from "@/lib/i18n";
+import {
+  applySlotAction,
+  clearRasterSlots,
+  computeRasterCompatibilityWarnings,
+  isTooSmallForChange,
+  loadRasterSlots,
+  resolveTargetSlot,
+  saveRasterSlots,
+} from "@/lib/rasterStore";
 
 const ResultMapOverlay = dynamic(
   () => import("@/components/stac/ResultMapOverlay"),
@@ -42,21 +51,53 @@ function AnalyzeStudioContent() {
   const [analysisResult, setAnalysisResult] = useState<AnalysisResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Hydrate persisted slots from sessionStorage on mount (survives route changes & refresh)
+  useEffect(() => {
+    const saved = loadRasterSlots();
+    if (!initialId && !initialPreset) {
+      if (saved.primary) setPrimaryImage(saved.primary);
+      if (saved.secondary) setSecondaryImage(saved.secondary);
+    }
+  }, [initialId, initialPreset]);
+
+  const setAndPersistSlot = (slot: "primary" | "secondary", img: ImageMetadata | null) => {
+    const current = loadRasterSlots();
+    const next = img
+      ? applySlotAction(current, { type: "SET_SLOT", slot, image: img })
+      : applySlotAction(current, { type: "CLEAR_SLOT", slot });
+    saveRasterSlots(next);
+    setPrimaryImage(next.primary);
+    setSecondaryImage(next.secondary);
+  };
+
+  const compatibilityWarnings = computeRasterCompatibilityWarnings(primaryImage, secondaryImage);
+
   // Load existing analysis OR imported STAC asset if ID present in URL
   useEffect(() => {
     if (initialId) {
       fetchAnalysisDetail(initialId)
         .then((data) => {
           setAnalysisResult(data);
-          setPrimaryImage(data.primary_image);
-          setSecondaryImage(data.secondary_image || null);
+          const next = { primary: data.primary_image, secondary: data.secondary_image || null };
+          saveRasterSlots(next);
+          setPrimaryImage(next.primary);
+          setSecondaryImage(next.secondary);
           if (data.user_query) setQuery(data.user_query);
         })
         .catch(() => {
           fetchAssetDetail(initialId)
             .then((asset) => {
-              setPrimaryImage(asset);
-              setSecondaryImage(null);
+              const current = loadRasterSlots();
+              const target = resolveTargetSlot(current);
+              if (target === "primary" || target === "secondary") {
+                const next = applySlotAction(current, { type: "SET_SLOT", slot: target, image: asset });
+                saveRasterSlots(next);
+                setPrimaryImage(next.primary);
+                setSecondaryImage(next.secondary);
+              } else {
+                setPrimaryImage(current.primary);
+                setSecondaryImage(current.secondary);
+              }
               setAnalysisResult(null);
               setErrorMessage(null);
               if (asset.source === "stac" && asset.modality === "MULTISPECTRAL") {
@@ -71,8 +112,10 @@ function AnalyzeStudioContent() {
     } else if (initialPreset) {
       loadSamplePreset(initialPreset)
         .then((data) => {
-          setPrimaryImage(data.primary_image);
-          setSecondaryImage(data.secondary_image || null);
+          const next = { primary: data.primary_image, secondary: data.secondary_image || null };
+          saveRasterSlots(next);
+          setPrimaryImage(next.primary);
+          setSecondaryImage(next.secondary);
           setQuery(data.sample_query);
           setTaskOverride("");
           setAnalysisResult(null);
@@ -83,8 +126,10 @@ function AnalyzeStudioContent() {
   }, [initialId, initialPreset]);
 
   const handleSampleLoaded = (sample: LoadSampleResponse) => {
-    setPrimaryImage(sample.primary_image);
-    setSecondaryImage(sample.secondary_image || null);
+    const next = { primary: sample.primary_image, secondary: sample.secondary_image || null };
+    saveRasterSlots(next);
+    setPrimaryImage(next.primary);
+    setSecondaryImage(next.secondary);
     setQuery(sample.sample_query);
     setTaskOverride("");
     setAnalysisResult(null);
@@ -98,6 +143,17 @@ function AnalyzeStudioContent() {
     }
     if (!query.trim()) {
       setErrorMessage("Please enter an analysis query.");
+      return;
+    }
+    const wantsChange =
+      taskOverride === "CHANGE_DETECTION" ||
+      /change|compare|before|after|urban expansion|growth|loss|difference/i.test(query);
+    if (wantsChange && !secondaryImage) {
+      setErrorMessage(t("explore.add_second_date"));
+      return;
+    }
+    if (wantsChange && (isTooSmallForChange(primaryImage) || isTooSmallForChange(secondaryImage))) {
+      setErrorMessage("Both rasters must be at least 64 × 64 px to run change detection.");
       return;
     }
 
@@ -121,6 +177,7 @@ function AnalyzeStudioContent() {
   };
 
   const handleResetAll = () => {
+    clearRasterSlots();
     setPrimaryImage(null);
     setSecondaryImage(null);
     setQuery("");
@@ -178,14 +235,14 @@ function AnalyzeStudioContent() {
 
           <div className="rounded-xl border border-border bg-card p-4 shadow-soft">
             <ImageDropzone
-              label="Primary Satellite Raster"
+              label="Primary Satellite Raster (Date 1)"
               sublabel="Optical RGB or Multispectral"
               image={primaryImage}
               onImageUploaded={(img) => {
-                setPrimaryImage(img);
+                setAndPersistSlot("primary", img);
                 setErrorMessage(null);
               }}
-              onImageRemoved={() => setPrimaryImage(null)}
+              onImageRemoved={() => setAndPersistSlot("primary", null)}
               defaultModality="OPTICAL"
               disabled={isAnalyzing}
             />
@@ -193,18 +250,26 @@ function AnalyzeStudioContent() {
 
           <div className="rounded-xl border border-border bg-card p-4 shadow-soft">
             <ImageDropzone
-              label="Secondary / Comparison Raster"
+              label="Secondary / Comparison Raster (Date 2)"
               sublabel="Temporal T2 for change or SAR for radar fusion"
               image={secondaryImage}
               onImageUploaded={(img) => {
-                setSecondaryImage(img);
+                setAndPersistSlot("secondary", img);
                 setErrorMessage(null);
               }}
-              onImageRemoved={() => setSecondaryImage(null)}
+              onImageRemoved={() => setAndPersistSlot("secondary", null)}
               defaultModality="OPTICAL"
               disabled={isAnalyzing}
             />
           </div>
+
+          {compatibilityWarnings.length > 0 && (
+            <div className="space-y-1 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-[11px] text-amber-800 dark:text-amber-200">
+              {compatibilityWarnings.map((w, idx) => (
+                <p key={idx}>⚠ {w}</p>
+              ))}
+            </div>
+          )}
 
           <QueryInput
             query={query}

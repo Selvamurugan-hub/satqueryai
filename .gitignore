@@ -18,3 +18,9 @@ build/
 .idea/
 .vscode/
 .DS_Store
+
+data/uploads/
+data/outputs/
+reports/
+.coverage
+.pytest_cache/

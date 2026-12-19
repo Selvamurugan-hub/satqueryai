@@ -109,16 +109,31 @@ export function ImageDropzone({
                 <span className="text-xs font-bold text-foreground truncate">{image.filename}</span>
                 <CheckCircle className="h-3.5 w-3.5 text-emerald-500 flex-shrink-0" />
               </div>
-              <div className="flex items-center space-x-2 text-[10px] text-muted-foreground font-mono mt-0.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground font-mono mt-0.5">
                 <span>{image.width}×{image.height} px</span>
                 <span>&bull;</span>
                 <span>{image.channels} Bands</span>
                 <span>&bull;</span>
                 <span>{formatBytes(image.file_size_bytes)}</span>
               </div>
-              <span className="inline-block mt-1 text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-primary/10 border border-primary/25 text-primary uppercase">
-                {image.modality}
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[9px] font-mono">
+                <span className="font-semibold px-1.5 py-0.5 rounded bg-primary/10 border border-primary/25 text-primary uppercase">
+                  {image.modality}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-secondary border border-border text-muted-foreground">
+                  {image.source || "upload"}
+                </span>
+                {image.acquired_at && (
+                  <span className="px-1.5 py-0.5 rounded bg-secondary border border-border text-foreground">
+                    {image.acquired_at.slice(0, 10)}
+                  </span>
+                )}
+                {typeof image.cloud_cover === "number" && (
+                  <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/25 text-cyan-700 dark:text-cyan-300">
+                    {image.cloud_cover.toFixed(1)}% cloud
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-col space-y-1">

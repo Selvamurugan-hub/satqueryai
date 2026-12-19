@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AoiBBox,
@@ -23,6 +23,15 @@ import {
 } from "lucide-react";
 import { StacSceneItem } from "@/types";
 import { getStacJobStatus, importStacScene, searchStacScenes } from "@/lib/api";
+import {
+  applySlotAction,
+  loadRasterSlots,
+  RasterSlot,
+  RasterSlotState,
+  resolveTargetSlot,
+  saveRasterSlots,
+} from "@/lib/rasterStore";
+import { useLanguage } from "@/lib/i18n";
 
 type BBox = AoiBBox;
 
@@ -39,8 +48,16 @@ function defaultDateRange() {
 }
 
 export function StacSearchPanel() {
+  const { t } = useLanguage();
   const router = useRouter();
   const initialDates = useMemo(() => defaultDateRange(), []);
+
+  const [slotState, setSlotState] = useState<RasterSlotState>({ primary: null, secondary: null });
+  const [pendingReplace, setPendingReplace] = useState<{ scene: StacSceneItem; requestedSlot?: RasterSlot } | null>(null);
+
+  useEffect(() => {
+    setSlotState(loadRasterSlots());
+  }, []);
 
   const [bbox, setBbox] = useState<BBox | null>(null);
   const [flyTarget, setFlyTarget] = useState<{ lat: number; lon: number; zoom: number; nonce: number } | null>(null);
@@ -104,11 +121,28 @@ export function StacSearchPanel() {
     }
   };
 
-  const handleImport = async (scene: StacSceneItem) => {
+  const handleImport = async (scene: StacSceneItem, explicitSlot?: RasterSlot, confirmedReplace = false) => {
     if (!bbox || importingId) return;
+
+    const current = loadRasterSlots();
+    if (!confirmedReplace) {
+      if (explicitSlot && current[explicitSlot]) {
+        setPendingReplace({ scene, requestedSlot: explicitSlot });
+        return;
+      }
+      const decision = resolveTargetSlot(current, explicitSlot);
+      if (decision === "confirm_replace") {
+        setPendingReplace({ scene, requestedSlot: explicitSlot });
+        return;
+      }
+      explicitSlot = decision;
+    }
+
+    const targetSlot: RasterSlot = explicitSlot || resolveTargetSlot(current) as RasterSlot;
+    setPendingReplace(null);
     setErrorMessage(null);
-    setImportingId(scene.item_id);
-    setStatusMessage(`Fetching AOI GeoTIFF window for ${scene.item_id}...`);
+    setImportingId(`${scene.item_id}:${targetSlot}`);
+    setStatusMessage(`Fetching AOI GeoTIFF window for ${scene.item_id} (${targetSlot === "primary" ? "Date 1" : "Date 2"})...`);
 
     try {
       const res = await importStacScene({
@@ -137,8 +171,20 @@ export function StacSearchPanel() {
         throw new Error("Timed out waiting for STAC window import.");
       }
 
-      setStatusMessage("Imported successfully. Opening Analysis Studio...");
-      router.push(`/analyze?id=${encodeURIComponent(importedImage.id)}`);
+      const nextState = applySlotAction(current, {
+        type: "SET_SLOT",
+        slot: targetSlot,
+        image: importedImage,
+      });
+      saveRasterSlots(nextState);
+      setSlotState(nextState);
+
+      const label = targetSlot === "primary" ? "Date 1 (Primary)" : "Date 2 (Secondary)";
+      if (nextState.primary && nextState.secondary) {
+        setStatusMessage(`Imported ${scene.item_id} as ${label}. Both dates are loaded — click Go to Analysis.`);
+      } else {
+        setStatusMessage(`Imported ${scene.item_id} as ${label}. Search again to add the second date.`);
+      }
     } catch (err: any) {
       setErrorMessage(err.message || "Failed to import STAC scene.");
       setStatusMessage(null);
@@ -149,6 +195,68 @@ export function StacSearchPanel() {
 
   return (
     <div className="space-y-6">
+      {/* Loaded Slot Banner */}
+      {(slotState.primary || slotState.secondary) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-foreground">
+          <div className="space-y-0.5 min-w-0">
+            {slotState.primary && !slotState.secondary && (
+              <p className="font-medium">
+                Date 1 loaded: {(slotState.primary.acquired_at || "").slice(0, 10) || "unknown date"} ({slotState.primary.stac_item_id || slotState.primary.filename}). Search again to add Date 2.
+              </p>
+            )}
+            {!slotState.primary && slotState.secondary && (
+              <p className="font-medium">
+                Date 2 loaded: {(slotState.secondary.acquired_at || "").slice(0, 10) || "unknown date"} ({slotState.secondary.stac_item_id || slotState.secondary.filename}). Search again to add Date 1.
+              </p>
+            )}
+            {slotState.primary && slotState.secondary && (
+              <p className="font-medium">
+                Date 1 ({(slotState.primary.acquired_at || "").slice(0, 10) || "T1"}) and Date 2 ({(slotState.secondary.acquired_at || "").slice(0, 10) || "T2"}) loaded — ready to compare.
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => router.push("/analyze")}
+            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 flex-shrink-0"
+          >
+            {t("explore.go_to_analysis")}
+          </button>
+        </div>
+      )}
+
+      {/* Confirm Replace Dialog (when target slot or both slots are occupied) */}
+      {pendingReplace && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-foreground">
+          <p className="font-medium">
+            Slot already occupied. Replace a slot with <strong>{pendingReplace.scene.item_id}</strong>?
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleImport(pendingReplace.scene, "primary", true)}
+              className="rounded-lg border border-amber-500/50 bg-card px-2.5 py-1 text-[11px] font-bold hover:bg-amber-500/20"
+            >
+              {t("explore.replace_primary")}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleImport(pendingReplace.scene, "secondary", true)}
+              className="rounded-lg border border-amber-500/50 bg-card px-2.5 py-1 text-[11px] font-bold hover:bg-amber-500/20"
+            >
+              {t("explore.replace_secondary")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingReplace(null)}
+              className="rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] hover:bg-secondary"
+            >
+              {t("explore.cancel")}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Inline Status / Error Notifications */}
       {errorMessage && (
         <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-600 dark:text-rose-400">
@@ -388,21 +496,34 @@ export function StacSearchPanel() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleImport(scene)}
-                      disabled={Boolean(importingId)}
-                      className="rounded-lg bg-cyan-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-cyan-700 disabled:opacity-50 flex-shrink-0 flex items-center gap-1.5"
-                    >
-                      {importingId === scene.item_id ? (
-                        <>
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                          <span>Importing...</span>
-                        </>
-                      ) : (
-                        <span>Import &amp; Analyze</span>
-                      )}
-                    </button>
+                    <div className="flex flex-col sm:flex-row gap-1.5 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleImport(scene, "primary")}
+                        disabled={Boolean(importingId)}
+                        className={`rounded-lg px-2.5 py-1.5 text-[10px] font-bold disabled:opacity-50 flex items-center justify-center gap-1 ${
+                          !slotState.primary
+                            ? "bg-cyan-600 text-white hover:bg-cyan-700"
+                            : "border border-border bg-background text-foreground hover:border-cyan-500/60"
+                        }`}
+                      >
+                        {importingId === `${scene.item_id}:primary` && <Loader2 className="h-3 w-3 animate-spin" />}
+                        <span>{t("explore.import_primary")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleImport(scene, "secondary")}
+                        disabled={Boolean(importingId)}
+                        className={`rounded-lg px-2.5 py-1.5 text-[10px] font-bold disabled:opacity-50 flex items-center justify-center gap-1 ${
+                          slotState.primary && !slotState.secondary
+                            ? "bg-cyan-600 text-white hover:bg-cyan-700"
+                            : "border border-border bg-background text-foreground hover:border-cyan-500/60"
+                        }`}
+                      >
+                        {importingId === `${scene.item_id}:secondary` && <Loader2 className="h-3 w-3 animate-spin" />}
+                        <span>{t("explore.import_secondary")}</span>
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
