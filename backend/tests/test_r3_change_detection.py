@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 import rasterio
@@ -155,3 +156,46 @@ def test_radiometric_normalization_suppresses_exposure_drift(tmp_path: Path):
     })
     assert res["statistics"]["total_changed_hectares"] <= res["statistics"]["scene_area_hectares"]
     assert res["statistics"]["total_change_percentage"] < 2.0
+    assert 0.20 <= res["confidence"] <= 0.80
+    assert "detection strength" in res["confidence_label"].lower()
+
+
+def test_pasted_building_block_detected_and_misaligned_coregistered(tmp_path: Path):
+    """Pasted building block under lighting shift + misalignment is co-registered and detected."""
+    h, w = 240, 240
+    rng = np.random.default_rng(42)
+    t1 = np.zeros((h, w, 3), dtype=np.uint8)
+    # Dry open land + textured forest on left + road
+    t1[:, :, 0] = rng.integers(120, 140, size=(h, w))
+    t1[:, :, 1] = rng.integers(105, 125, size=(h, w))
+    t1[:, :, 2] = rng.integers(80, 100, size=(h, w))
+    t1[:100, :80] = [35, 90, 35]  # unchanged forest
+    t1[180:200, :] = [95, 95, 98]  # unchanged road
+
+    t2 = t1.copy()
+    # Paste dense textured building block in T2 on dry land
+    t2[50:110, 120:185] = [210, 208, 205]
+    t2[54:106:5, 124:181:5] = [65, 70, 80]
+
+    # Apply lighting drift + 4px translation misalignment
+    t2_shift = np.clip(t2.astype(np.float32) * 1.18 - 10.0, 0, 255).astype(np.uint8)
+    M = np.float32([[1, 0, 4.0], [0, 1, -3.0]])
+    t2_misaligned = cv2.warpAffine(t2_shift, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+
+    p1 = tmp_path / "t1_urb.png"
+    p2 = tmp_path / "t2_urb.png"
+    Image.fromarray(t1).save(str(p1))
+    Image.fromarray(t2_misaligned).save(str(p2))
+
+    res = ChangeDetectionAnalyzer().execute({
+        "primary_image_path": str(p1),
+        "secondary_image_path": str(p2),
+        "user_query": "Detect urban expansion",
+    })
+    assert res["statistics"]["coregistered"] is True
+    assert res["statistics"]["breakdown"]["structural_or_urban_change_pct"] > 1.0
+    assert len(res["bounding_boxes"]) >= 1
+    assert len(res["bounding_boxes"]) <= 15
+    assert 0.20 <= res["confidence"] <= 0.80
+    assert "not an accuracy" in res["confidence_rationale"].lower()
+    assert "total change:" in res["natural_language_answer"].lower()

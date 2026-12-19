@@ -104,16 +104,19 @@ export function ExecutionTelemetry({ analysis }: ExecutionTelemetryProps) {
         )}
       </div>
 
-      {/* 3. Calibrated Confidence Metric Card */}
-      <div className="rounded-xl border border-border bg-card p-3.5">
+      {/* 3. Calibrated Detection Strength Metric Card */}
+      <div
+        title="Not an accuracy. Measures how clearly the change stands out from background noise."
+        className="rounded-xl border border-border bg-card p-3.5"
+      >
         <div className="flex items-center justify-between mb-2">
           <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            Statistical Confidence Metric
+            Detection Strength Metric
           </span>
           {confidencePct !== null ? (
             <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/40 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-              {confidencePct}% Confidence
+              {confidencePct}% Indicative
             </span>
           ) : (
             <span className="text-xs font-mono text-muted-foreground">N/A</span>

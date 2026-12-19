@@ -15,6 +15,173 @@ from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
 
 _SCL_CLOUD_SHADOW = {3, 8, 9, 10}
 
+
+def coregister_images(rgb_a: np.ndarray, rgb_b: np.ndarray) -> tuple[np.ndarray, bool, str]:
+    """
+    Co-register rgb_b (T2) onto rgb_a (T1) using ORB homography, with ECC/phase-correlation fallback.
+    Returns (aligned_rgb_b, did_warp, registration_note).
+    """
+    h_a, w_a = rgb_a.shape[:2]
+    ga = cv2.cvtColor(rgb_a, cv2.COLOR_RGB2GRAY)
+    gb = cv2.cvtColor(rgb_b, cv2.COLOR_RGB2GRAY)
+
+    # 1. ORB feature matching + RANSAC homography
+    try:
+        orb = cv2.ORB_create(nfeatures=1200)
+        kp1, des1 = orb.detectAndCompute(ga, None)
+        kp2, des2 = orb.detectAndCompute(gb, None)
+        if des1 is not None and des2 is not None and len(kp1) >= 12 and len(kp2) >= 12:
+            bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
+            matches = sorted(bf.match(des1, des2), key=lambda m: m.distance)
+            good = [m for m in matches[:150] if m.distance < 55]
+            if len(good) >= 12:
+                pts_a = np.float32([kp1[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
+                pts_b = np.float32([kp2[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
+                H, inliers = cv2.findHomography(pts_b, pts_a, cv2.RANSAC, 4.0)
+                if H is not None and inliers is not None:
+                    inlier_ratio = float(np.sum(inliers)) / len(good)
+                    det = float(np.linalg.det(H[:2, :2]))
+                    scale = np.sqrt(abs(det)) if det > 0 else 0.0
+                    # Check if transform is non-degenerate and actually has a meaningful shift
+                    corners = np.float32([[0, 0], [w_a, 0], [w_a, h_a], [0, h_a]]).reshape(-1, 1, 2)
+                    warped_corners = cv2.perspectiveTransform(corners, H)
+                    max_disp = float(np.max(np.linalg.norm(warped_corners - corners, axis=2)))
+                    if inlier_ratio >= 0.35 and 0.7 <= scale <= 1.4 and 0.5 <= max_disp <= max(w_a, h_a) * 0.25:
+                        aligned = cv2.warpPerspective(
+                            rgb_b, H, (w_a, h_a), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT
+                        )
+                        return aligned, True, "Co-registered T2 to T1 via ORB homography."
+    except Exception:
+        pass
+
+    # 2. Fallback: ECC affine/Euclidean alignment
+    try:
+        warp_mat = np.eye(2, 3, dtype=np.float32)
+        criteria = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 50, 1e-4)
+        _, warp_mat = cv2.findTransformECC(
+            ga.astype(np.float32) / 255.0,
+            gb.astype(np.float32) / 255.0,
+            warp_mat,
+            cv2.MOTION_EUCLIDEAN,
+            criteria,
+        )
+        disp = float(np.hypot(warp_mat[0, 2], warp_mat[1, 2])) + abs(float(warp_mat[0, 1])) * max(w_a, h_a)
+        if 0.5 <= disp <= max(w_a, h_a) * 0.2:
+            aligned = cv2.warpAffine(
+                rgb_b, warp_mat, (w_a, h_a), flags=cv2.INTER_LINEAR + cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REFLECT
+            )
+            return aligned, True, "Co-registered T2 to T1 via ECC Euclidean alignment."
+    except Exception:
+        pass
+
+    # 3. Fallback: phase correlation translation
+    try:
+        (dx, dy), resp = cv2.phaseCorrelate(ga.astype(np.float32), gb.astype(np.float32))
+        shift_mag = float(np.hypot(dx, dy))
+        if 0.5 <= shift_mag <= 25.0 and resp > 0.15:
+            M = np.float32([[1, 0, -dx], [0, 1, -dy]])
+            aligned = cv2.warpAffine(rgb_b, M, (w_a, h_a), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+            return aligned, True, "Co-registered T2 to T1 via phase correlation."
+    except Exception:
+        pass
+
+    return rgb_b, False, "Co-registration fallback: used original image grid (no significant shift or insufficient matches)."
+
+
+def normalize_radiometry_stable(rgb_a: np.ndarray, rgb_b: np.ndarray) -> np.ndarray:
+    """
+    Match per-channel mean/std of rgb_b to rgb_a using likely-stable pixels
+    (lowest 60% of initial z-normalized difference) so large real changes do not skew normalization.
+    """
+    a_f = rgb_a.astype(np.float32)
+    b_f = rgb_b.astype(np.float32)
+
+    # Initial rough per-channel z-score difference to isolate stable background
+    diff_accum = np.zeros(a_f.shape[:2], dtype=np.float32)
+    for ch in range(3):
+        ca = a_f[:, :, ch]
+        cb = b_f[:, :, ch]
+        za = (ca - float(np.mean(ca))) / max(float(np.std(ca)), 1.0)
+        zb = (cb - float(np.mean(cb))) / max(float(np.std(cb)), 1.0)
+        diff_accum += np.abs(za - zb)
+
+    thresh_60 = float(np.percentile(diff_accum, 60.0))
+    stable = diff_accum <= thresh_60
+    if int(np.sum(stable)) < 100:
+        stable = np.ones(a_f.shape[:2], dtype=bool)
+
+    out = b_f.copy()
+    for ch in range(3):
+        ca_s = a_f[:, :, ch][stable]
+        cb_s = b_f[:, :, ch][stable]
+        mean_a, std_a = float(np.mean(ca_s)), float(np.std(ca_s))
+        mean_b, std_b = float(np.mean(cb_s)), float(np.std(cb_s))
+        if std_a > 1.0 and std_b > 1.0:
+            out[:, :, ch] = (b_f[:, :, ch] - mean_b) * (std_a / std_b) + mean_a
+        else:
+            out[:, :, ch] = b_f[:, :, ch] - mean_b + mean_a
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def compute_lighting_robust_change(
+    rgb_a: np.ndarray, rgb_b_norm: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, float, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Compute lighting-robust change score [0, 1] combining:
+    - CIE LAB normalized luminance + chroma difference
+    - SSIM structural dissimilarity (1 - ssim_map)
+    - Local texture & edge-density change
+    Returns (score_map, binary_mask, ssim_score, std_a, std_b, edge_dens_a, edge_dens_b).
+    """
+    lab_a = cv2.cvtColor(rgb_a, cv2.COLOR_RGB2LAB).astype(np.float32)
+    lab_b = cv2.cvtColor(rgb_b_norm, cv2.COLOR_RGB2LAB).astype(np.float32)
+
+    # Normalize L channel locally to suppress residual illumination drift, keep A/B chroma
+    dl = np.abs(lab_a[:, :, 0] - lab_b[:, :, 0]) / 255.0
+    da = (lab_a[:, :, 1] - lab_b[:, :, 1]) / 128.0
+    db = (lab_a[:, :, 2] - lab_b[:, :, 2]) / 128.0
+    chroma_diff = np.sqrt(da * da + db * db)
+    lab_score = np.clip(0.55 * dl + 0.85 * chroma_diff, 0.0, 1.0)
+
+    gray_a = cv2.cvtColor(rgb_a, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    gray_b = cv2.cvtColor(rgb_b_norm, cv2.COLOR_RGB2GRAY).astype(np.float32)
+
+    # Local texture (7x7 std) and edge density (11x11 mean of Canny)
+    ma = cv2.blur(gray_a, (7, 7))
+    sa = np.sqrt(np.maximum(0.0, cv2.blur(gray_a * gray_a, (7, 7)) - ma * ma))
+    mb = cv2.blur(gray_b, (7, 7))
+    sb = np.sqrt(np.maximum(0.0, cv2.blur(gray_b * gray_b, (7, 7)) - mb * mb))
+    tex_diff = np.abs(sb - sa) / (np.maximum(sa, sb) + 18.0)
+
+    ea = cv2.Canny(gray_a.astype(np.uint8), 60, 160).astype(np.float32) / 255.0
+    eb = cv2.Canny(gray_b.astype(np.uint8), 60, 160).astype(np.float32) / 255.0
+    eda = cv2.blur(ea, (11, 11))
+    edb = cv2.blur(eb, (11, 11))
+    edge_diff = np.abs(edb - eda)
+
+    ssim_score, ssim_map = ssim(gray_a.astype(np.uint8), gray_b.astype(np.uint8), full=True)
+    ssim_dissim = np.clip(1.0 - ssim_map.astype(np.float32), 0.0, 1.0)
+
+    # Combined lighting-robust score
+    score_map = np.clip(
+        0.42 * lab_score + 0.28 * ssim_dissim + 0.20 * tex_diff + 0.10 * edge_diff,
+        0.0,
+        1.0,
+    )
+    score_u8 = np.clip(score_map * 255.0, 0, 255).astype(np.uint8)
+    blurred_u8 = cv2.GaussianBlur(score_u8, (5, 5), 0)
+
+    # Minimum change floor before Otsu so near-identical / lighting-only pairs stay near 0%
+    min_floor_u8 = 52.0  # ~0.204 normalized change floor
+    if float(np.percentile(blurred_u8, 99.0)) < min_floor_u8:
+        binary_mask = np.zeros_like(blurred_u8, dtype=np.uint8)
+    else:
+        otsu_thresh, _ = cv2.threshold(blurred_u8, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        eff_thresh = max(float(otsu_thresh), min_floor_u8)
+        binary_mask = (blurred_u8 >= eff_thresh).astype(np.uint8) * 255
+
+    return score_map, binary_mask, float(ssim_score), sa, sb, eda, edb
+
 class ChangeDetectionAnalyzer(AnalysisTool):
     name = "ChangeDetectionAnalyzer"
     description = "Bi-temporal satellite change detection with registration, SSIM analysis, Otsu thresholding, and morphological clustering."
@@ -157,52 +324,29 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         rgb_a = cv2.cvtColor(img_a, cv2.COLOR_BGR2RGB)
         rgb_b = cv2.cvtColor(img_b, cv2.COLOR_BGR2RGB)
 
-        # Lightweight translation co-registration via phase correlation for non-georeferenced pairs
+        # Co-registration (ORB homography -> ECC -> phase correlation fallback) for non-georeferenced pairs
+        reg_note = "Georeferenced pair: using raster grid."
+        did_coregister = False
         if not (inputs.get("raster_path") and inputs.get("secondary_raster_path")):
-            try:
-                ga_f = cv2.cvtColor(rgb_a, cv2.COLOR_RGB2GRAY).astype(np.float32)
-                gb_f = cv2.cvtColor(rgb_b, cv2.COLOR_RGB2GRAY).astype(np.float32)
-                (dx, dy), resp = cv2.phaseCorrelate(ga_f, gb_f)
-                shift_mag = float(np.hypot(dx, dy))
-                if 0.5 <= shift_mag <= 25.0 and resp > 0.15:
-                    M = np.float32([[1, 0, -dx], [0, 1, -dy]])
-                    rgb_b = cv2.warpAffine(rgb_b, M, (w_a, h_a), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-            except Exception:
-                pass
+            rgb_b, did_coregister, reg_note = coregister_images(rgb_a, rgb_b)
 
-        # Radiometric normalization: match per-channel mean/std of T2 to T1 to suppress global exposure/illumination drift
-        rgb_b_norm = rgb_b.astype(np.float32)
-        for ch in range(3):
-            ca = rgb_a[:, :, ch].astype(np.float32)
-            cb = rgb_b_norm[:, :, ch]
-            std_a = float(np.std(ca))
-            std_b = float(np.std(cb))
-            if std_a > 1.0 and std_b > 1.0:
-                rgb_b_norm[:, :, ch] = (cb - float(np.mean(cb))) * (std_a / std_b) + float(np.mean(ca))
-        rgb_b_norm = np.clip(rgb_b_norm, 0, 255).astype(np.uint8)
+        # Radiometric normalization on likely-stable pixels to suppress global exposure/illumination drift
+        rgb_b_norm = normalize_radiometry_stable(rgb_a, rgb_b)
 
         gray_a = cv2.cvtColor(rgb_a, cv2.COLOR_RGB2GRAY)
         gray_b = cv2.cvtColor(rgb_b_norm, cv2.COLOR_RGB2GRAY)
-
         total_pixels = w_a * h_a
 
-        # 2. Structural Similarity Index (SSIM) & Difference Map
-        (score, diff_map) = ssim(gray_a, gray_b, full=True)
-        diff_map = (diff_map * 255).astype("uint8")
-        inverted_diff = 255 - diff_map
-
-        # 3. Absolute Radiometric Difference & Otsu with minimum change floor
+        # 2 & 3. Lighting-robust change score (LAB chroma+L + SSIM + local texture/edge density) & Otsu with floor
+        score_map, binary_mask, score, sa, sb, eda, edb = compute_lighting_robust_change(rgb_a, rgb_b_norm)
+        inverted_diff = np.clip(score_map * 255.0, 0, 255).astype(np.uint8)
         abs_diff = cv2.absdiff(gray_a, gray_b)
-        blurred_diff = cv2.GaussianBlur(abs_diff, (5, 5), 0)
-
-        otsu_thresh, _ = cv2.threshold(blurred_diff, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-        effective_thresh = max(float(otsu_thresh), 28.0)
-        binary_mask = (blurred_diff >= effective_thresh).astype(np.uint8) * 255
 
         # Morphological filtering + small-blob removal
-        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
-        cleaned_mask = cv2.morphologyEx(binary_mask, cv2.MORPH_OPEN, kernel, iterations=1)
-        cleaned_mask = cv2.morphologyEx(cleaned_mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+        k_open = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+        k_close = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+        cleaned_mask = cv2.morphologyEx(binary_mask, cv2.MORPH_OPEN, k_open, iterations=1)
+        cleaned_mask = cv2.morphologyEx(cleaned_mask, cv2.MORPH_CLOSE, k_close, iterations=1)
 
         # Apply SCL cloud/shadow masking when Sentinel-2 rasters are present
         for r_key, b_key in (("raster_path", "band_names"), ("secondary_raster_path", "secondary_band_names")):
@@ -247,6 +391,12 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         veg_loss_mask = (cleaned_mask > 0) & (vari_diff < -0.15)
         structural_mask = (cleaned_mask > 0) & (~veg_gain_mask) & (~veg_loss_mask)
 
+        # Urban expansion intent mask: changed pixels that become high-texture & low-veg in T2,
+        # while being lower-texture, vegetated, or smooth/bare in T1 (never tint unchanged forest/roads)
+        builtup_t2 = ((sb >= 7.0) | (edb >= 0.04)) & (vari_b < 0.08)
+        not_already_built_t1 = (sa < sb * 0.90) | (vari_a >= 0.08) | (sa < 12.0)
+        urban_builtup_mask = (cleaned_mask > 0) & (~veg_gain_mask) & builtup_t2 & not_already_built_t1
+
         # Bare sediment / debris class: changed pixels becoming low-saturation grey/brown with low vegetation index
         hsv_b_orig = cv2.cvtColor(rgb_b, cv2.COLOR_RGB2HSV)
         sat_b = hsv_b_orig[:, :, 1]
@@ -260,11 +410,6 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             & (vari_b < 0.08)
         )
 
-        veg_gain_pct = round(float((np.sum(veg_gain_mask) / total_pixels) * 100), 2)
-        veg_loss_pct = round(float((np.sum(veg_loss_mask) / total_pixels) * 100), 2)
-        structural_pct = round(float((np.sum(structural_mask) / total_pixels) * 100), 2)
-        sediment_pct = round(float((np.sum(bare_sediment_mask) / total_pixels) * 100), 2)
-
         # 5b. Question Intent -> Overlay & Bounding Boxes
         q_lower = (inputs.get("user_query") or "").lower()
         if any(k in q_lower for k in ("flood", "landslide", "debris", "mudflow", "disaster", "damage", "what happened")):
@@ -273,8 +418,9 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             box_prefix = "Bare Sediment / Debris"
         elif any(k in q_lower for k in ("urban", "expansion", "building", "built-up", "built up", "growth", "new structure")):
             query_intent = "urban"
-            intent_mask = (structural_mask.astype(np.uint8)) * 255
-            box_prefix = "Structural Change"
+            structural_mask = urban_builtup_mask
+            intent_mask = (urban_builtup_mask.astype(np.uint8)) * 255
+            box_prefix = "Structural / Built-up Change"
         elif any(k in q_lower for k in ("vegetation", "green cover", "canopy", "forest", "tree", "crop", "deforest")):
             query_intent = "vegetation"
             intent_mask = ((veg_loss_mask | veg_gain_mask).astype(np.uint8)) * 255
@@ -288,25 +434,48 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             intent_mask = cleaned_mask
             box_prefix = "Change Region"
 
-        num_labels, labels, stats_cc, centroids = cv2.connectedComponentsWithStats(intent_mask, connectivity=8)
-        bounding_boxes = []
+        veg_gain_pct = round(float((np.sum(veg_gain_mask) / total_pixels) * 100), 2)
+        veg_loss_pct = round(float((np.sum(veg_loss_mask) / total_pixels) * 100), 2)
+        structural_pct = round(float((np.sum(structural_mask) / total_pixels) * 100), 2)
+        sediment_pct = round(float((np.sum(bare_sediment_mask) / total_pixels) * 100), 2)
+
+        # Merge clusters within a small distance, filter < 0.05%, sort descending, cap to 15 largest
+        merge_k = max(5, int(min(h_a, w_a) * 0.015) | 1)
+        merged_for_cc = cv2.dilate(intent_mask, cv2.getStructuringElement(cv2.MORPH_RECT, (merge_k, merge_k)))
+        num_labels, labels, stats_cc, _ = cv2.connectedComponentsWithStats(merged_for_cc, connectivity=8)
+        raw_boxes = []
         min_cluster_area = max(50, int(total_pixels * 0.0005))
 
-        major_clusters = 0
+        # Compute defensible detection strength via signal separation between changed and unchanged pixels
+        inside_scores = score_map[intent_mask > 0]
+        outside_scores = score_map[intent_mask == 0]
+        if inside_scores.size > 0 and outside_scores.size > 0:
+            sep = (float(np.mean(inside_scores)) - float(np.mean(outside_scores))) / (
+                float(np.std(inside_scores)) + float(np.std(outside_scores)) + 0.05
+            )
+            detection_strength = round(float(np.clip(0.20 + 0.30 * sep, 0.20, 0.80)), 2)
+        else:
+            detection_strength = 0.25
+
         for i in range(1, num_labels):
-            area = stats_cc[i, cv2.CC_STAT_AREA]
-            if area >= min_cluster_area:
-                major_clusters += 1
+            actual_area = int(np.sum((labels == i) & (intent_mask > 0)))
+            if actual_area >= min_cluster_area:
                 x = int(stats_cc[i, cv2.CC_STAT_LEFT])
                 y = int(stats_cc[i, cv2.CC_STAT_TOP])
                 bw = int(stats_cc[i, cv2.CC_STAT_WIDTH])
                 bh = int(stats_cc[i, cv2.CC_STAT_HEIGHT])
-                bounding_boxes.append({
-                    "label": f"{box_prefix} #{major_clusters}",
-                    "confidence": round(min(0.95, 0.70 + (area / total_pixels) * 0.5), 2),
+                raw_boxes.append({
+                    "label": box_prefix,
+                    "confidence": detection_strength,
                     "box": [x, y, x + bw, y + bh],
-                    "area_pixels": int(area),
+                    "area_pixels": actual_area,
                 })
+
+        raw_boxes.sort(key=lambda b: b["area_pixels"], reverse=True)
+        bounding_boxes = raw_boxes[:15]
+        for idx, b_item in enumerate(bounding_boxes, start=1):
+            b_item["label"] = f"{box_prefix} #{idx}"
+        major_clusters = len(bounding_boxes)
 
         # 7. Generate Visual Evidences (tailored overlay per intent)
         visual_evidences = []
@@ -389,6 +558,9 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             "global_ssim": round(score, 4),
             "mean_radiometric_diff": mean_abs_diff,
             "major_change_clusters": major_clusters,
+            "detection_strength": detection_strength,
+            "coregistered": did_coregister,
+            "coregistration_note": reg_note,
             "vegetation_coverage_t1_pct": veg_cov_t1_pct,
             "vegetation_coverage_t2_pct": veg_cov_t2_pct,
             "query_intent": query_intent,
@@ -486,9 +658,10 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             )
             nl_answer = f"{lead} across {major_clusters} region(s): {bd}."
         elif query_intent == "urban":
-            lead = f"Structural/built-up change covers {structural_ha} ha ({structural_pct}% of the scene)" if has_known_gsd else f"Structural/built-up change covers {structural_pct}% of the scene"
+            lead_struct = f"Structural/built-up change covers {structural_ha} ha ({structural_pct}% of the scene)" if has_known_gsd else f"Structural/built-up change covers {structural_pct}% of the scene"
+            lead_tot = f"{total_changed_ha} ha ({change_pct}%)" if has_known_gsd else f"{change_pct}%"
             nl_answer = (
-                f"{lead} across {major_clusters} detected cluster(s). "
+                f"{lead_struct} across {major_clusters} detected cluster(s) (Total change: {lead_tot}). "
                 f"Note: this reflects the spectral structural-change class, not a verified building count."
             )
         elif query_intent == "vegetation":
@@ -535,15 +708,18 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             else:
                 nl_answer += "."
 
+        if not did_coregister and not (inputs.get("raster_path") and inputs.get("secondary_raster_path")):
+            nl_answer += f" [{reg_note}]"
+
         if not has_known_gsd:
             nl_answer += " Area in hectares unavailable: this image has no ground resolution. Showing percentages only."
 
-        # Confidence: High statistical confidence for pixel/radiometric difference
-        confidence = round(0.85 + min(0.10, score * 0.1), 2)
-        confidence_label = "High Confidence (Mathematical Signal & Morphological Verification)"
+        # Detection strength: normalized signal separation between changed and unchanged pixels, clipped [0.20, 0.80]
+        confidence = detection_strength
+        confidence_label = "Detection strength (signal separation, indicative only)"
         confidence_rationale = (
-            "Computed via co-registered structural similarity (SSIM), absolute radiometric differencing, "
-            "and Otsu adaptive thresholding with 8-connected cluster validation."
+            "Not an accuracy. Measures how clearly the change stands out from background noise "
+            "(normalized separation between changed and unchanged pixel distributions, clipped to 0.20–0.80)."
         )
 
         return {

@@ -132,7 +132,7 @@ export default function ResultMapOverlay({
                     <div className="font-semibold">{b.label}</div>
                     <div>Area: {areaHa} ha ({areaPx.toLocaleString()} px)</div>
                     {b.confidence !== undefined && (
-                      <div>Confidence: {Math.round(b.confidence * 100)}%</div>
+                      <div>Detection strength: {Math.round(b.confidence * 100)}%</div>
                     )}
                   </div>
                 </Popup>

@@ -9,9 +9,13 @@ interface MetricsRowProps {
 
 export function MetricsRow({ metrics }: MetricsRowProps) {
   const items = [
-    { label: metrics.changedAreaLabel || "Changed area", value: metrics.changedArea },
+    { label: metrics.changedAreaLabel || "Total change", value: metrics.changedArea },
     { label: metrics.lossLabel || "Loss", value: metrics.lossHectares },
-    { label: "Confidence", value: metrics.confidence },
+    {
+      label: "Detection strength",
+      value: metrics.confidence,
+      title: "Not an accuracy. Measures how clearly the change stands out from background noise.",
+    },
     { label: "Latency", value: metrics.latency },
   ];
 
@@ -20,6 +24,7 @@ export function MetricsRow({ metrics }: MetricsRowProps) {
       {items.map((item) => (
         <div
           key={item.label}
+          title={item.title}
           className="rounded-lg border border-border bg-background px-3 py-2.5"
         >
           <p className="text-[11px] font-normal text-muted-foreground">{item.label}</p>

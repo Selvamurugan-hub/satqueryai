@@ -151,11 +151,22 @@ export function extractWorkspaceMetrics(analysis: AnalysisResponse | null): Work
     };
   }
 
+  const queryIntent = String(stats.query_intent || "");
+  const isUrbanChange = isChangeTask && queryIntent === "urban";
+  const structuralDisplay =
+    stats.hectares_available === false
+      ? typeof breakdown.structural_or_urban_change_pct === "number"
+        ? `${breakdown.structural_or_urban_change_pct.toFixed(1)}%`
+        : lossHectares
+      : typeof stats.structural_change_hectares === "number"
+        ? `${Math.round(stats.structural_change_hectares)} ha`
+        : lossHectares;
+
   return {
-    changedAreaLabel: "Changed area",
+    changedAreaLabel: "Total change",
     changedArea,
-    lossLabel: "Loss",
-    lossHectares,
+    lossLabel: isUrbanChange ? "Structural/built-up change" : "Loss",
+    lossHectares: isUrbanChange ? structuralDisplay : lossHectares,
     confidence,
     latency,
   };

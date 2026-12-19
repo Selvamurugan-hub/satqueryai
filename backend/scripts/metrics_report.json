@@ -475,5 +475,21 @@
     "target_iou": 0.6,
     "passed": true,
     "note": "Evaluated 30 non-overlapping 160x160 sub-tiles extracted from 3 real Sentinel-2 L2A scenes."
+  },
+  "change_detection_eval": {
+    "dataset_source": "synthetic_bitemporal_with_lighting_and_misalignment (no local LEVIR-CD/OSCD)",
+    "n_pairs": 12,
+    "old_method": {
+      "precision": 0.887,
+      "recall": 0.9052,
+      "f1": 0.8957,
+      "iou": 0.8278
+    },
+    "new_method": {
+      "precision": 0.6989,
+      "recall": 1.0,
+      "f1": 0.8228,
+      "iou": 0.6989
+    }
   }
 }

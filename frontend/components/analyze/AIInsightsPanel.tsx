@@ -190,16 +190,19 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
             {/* KPI Cards Row */}
             <div className="grid grid-cols-2 gap-2.5">
               {confidencePct !== null && (
-                <div className="rounded-xl border border-border bg-secondary/40 p-3 space-y-1">
+                <div
+                  title="Not an accuracy. Measures how clearly the change stands out from background noise."
+                  className="rounded-xl border border-border bg-secondary/40 p-3 space-y-1"
+                >
                   <span className="text-[10px] font-mono uppercase text-muted-foreground flex items-center gap-1">
                     <ShieldCheck className="h-3 w-3 text-emerald-500" />
-                    Confidence
+                    Detection strength
                   </span>
                   <div className="flex items-baseline space-x-1.5">
                     <span className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
                       {confidencePct}%
                     </span>
-                    <span className="text-[10px] text-muted-foreground">Statistical</span>
+                    <span className="text-[10px] text-muted-foreground">Indicative</span>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-border overflow-hidden mt-1">
                     <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${confidencePct}%` }} />
@@ -211,7 +214,7 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
                 <div className="rounded-xl border border-border bg-secondary/40 p-3 space-y-1">
                   <span className="text-[10px] font-mono uppercase text-muted-foreground flex items-center gap-1">
                     <Sliders className="h-3 w-3 text-amber-500" />
-                    Area Changed
+                    Total change
                   </span>
                   <div className="flex items-baseline space-x-1.5">
                     <span className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400">
