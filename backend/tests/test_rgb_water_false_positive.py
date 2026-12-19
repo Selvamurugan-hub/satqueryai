@@ -32,7 +32,10 @@ def test_urban_forest_no_water_false_positive(tmp_path: Path):
     )
     assert res["task_type"] == "OBJECT_LOCALIZATION"
     assert "no significant water bodies detected" in res["natural_language_answer"].lower()
-    assert res["statistics"]["target_area_hectares"] == 0.0
+    assert res["statistics"]["hectares_available"] is False
+    assert "target_area_hectares" not in res["statistics"]
+    assert res["statistics"]["total_coverage_pct"] == 0.0
+    assert "hectares unavailable: no ground resolution" in res["natural_language_answer"].lower()
     assert res["bounding_boxes"] == []
     assert res["visual_evidences"] == []
     assert res["confidence"] <= 0.60
@@ -47,7 +50,9 @@ def test_real_water_samples_still_detected():
             primary_image_path=str(samples[key][sub]),
         )
         assert res["task_type"] == "OBJECT_LOCALIZATION"
-        assert res["statistics"]["target_area_hectares"] > 0
+        assert res["statistics"]["hectares_available"] is False
+        assert "target_area_hectares" not in res["statistics"]
+        assert res["statistics"]["total_coverage_pct"] > 0
         assert len(res["bounding_boxes"]) > 0
         assert res["confidence"] <= 0.60
         assert "rgb heuristic, no nir band, indicative only" in res["confidence_rationale"].lower()

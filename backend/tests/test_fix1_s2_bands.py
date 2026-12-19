@@ -197,11 +197,12 @@ def test_rgb_only_buildings_low_confidence_no_hectares_and_15pct_guard(tmp_path)
     assert "hectares unavailable: no ground resolution" in res_ok["natural_language_answer"].lower()
     assert "unreliable (no swir band)" in res_ok["natural_language_answer"].lower()
 
-    # Case B: noisy high-edge scene (>15% built-up fraction) -> suppressed with 0 boxes
-    rng = np.random.default_rng(5)
-    noisy = rng.integers(60, 220, size=(h, w, 3), dtype=np.uint8)
+    # Case B: dense high-edge bright neutral concrete grid (>15% built-up fraction) -> suppressed with 0 boxes
+    dense = np.full((h, w, 3), [35, 95, 35], dtype=np.uint8)
+    dense[30:240, 30:240] = [195, 195, 200]
+    dense[30:240:4, 30:240:4] = [80, 80, 85]
     p_noisy = tmp_path / "rgb_noisy.png"
-    cv2.imwrite(str(p_noisy), cv2.cvtColor(noisy, cv2.COLOR_RGB2BGR))
+    cv2.imwrite(str(p_noisy), cv2.cvtColor(dense, cv2.COLOR_RGB2BGR))
     res_noisy = ObjectLocalizationAnalyzer().execute({
         "primary_image_path": str(p_noisy),
         "user_query": "where are the buildings?",

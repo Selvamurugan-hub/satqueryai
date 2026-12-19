@@ -397,13 +397,18 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
             ]
             nl_answer = f"No significant built-up area detected in this image (0% coverage, 0 regions){ha_unavailable_note}."
         elif target_class == "buildings" and not used_raster_mask:
+            area_part = (
+                f"{target_area_ha} hectares, {target_coverage_pct}% of scene"
+                if has_known_gsd
+                else f"{target_coverage_pct}% of scene"
+            )
             findings = [
                 f"Grounding query target: 'buildings' via {method_used}.",
-                f"Showing top {detected_count} compact candidate built-up area(s) ({target_coverage_pct}% of scene){ha_unavailable_note}.",
+                f"Showing top {detected_count} compact candidate built-up area(s) ({area_part}){ha_unavailable_note}.",
             ]
             nl_answer = (
                 f"Building detection on RGB-only images is unreliable (no SWIR band). "
-                f"Showing the strongest candidate built-up areas ({detected_count} region(s), {target_coverage_pct}% of scene), indicative only. "
+                f"Showing the strongest candidate built-up areas ({detected_count} region(s), {area_part}), indicative only. "
                 f"For a measured result, use a Sentinel-2 image.{ha_unavailable_note}"
             )
         else:
