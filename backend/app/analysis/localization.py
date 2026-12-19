@@ -184,11 +184,11 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
                 exg = 2.0 * g - r - b
                 hsv_img = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
                 reddish_soil = (r > g * 1.1) & (g > b * 1.1) & (hsv_img[:, :, 0] < 25)
-                # Combine local edge density with closed high-contrast edges so solid roof blocks also register
+                # Stricter RGB-only building heuristic: high edge density, low veg, non-shadow, not reddish soil
                 edges_3px = cv2.dilate(edges, np.ones((3, 3), np.uint8))
                 closed_edges = cv2.morphologyEx(edges_3px, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
-                edge_support = (local_edge_density >= 0.04) | ((closed_edges > 0) & (gray > 140))
-                built_rgb = edge_support & (vari < 0.08) & (exg <= 20.0) & (~reddish_soil)
+                edge_support = (local_edge_density >= 0.08) | ((closed_edges > 0) & (gray > 140))
+                built_rgb = edge_support & (vari < 0.04) & (exg <= 15.0) & (gray >= 35) & (~reddish_soil)
                 if s2 is not None:
                     excl = s2["water_mask"] | s2["scl_excluded_mask"]
                     if s2["veg_mask"] is not None:
@@ -267,22 +267,31 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
         min_box_area = max(40, int(total_pixels * 0.0001))
-        # On real satellite scenes (>200x200), skip giant >5% merged blobs; allow up to 25% on tiny unit-test tiles
-        max_frac = 0.05 if total_pixels > 40_000 else 0.40
-        max_box_area = int(total_pixels * max_frac) if target_class == "buildings" else int(total_pixels * 0.70)
+        # On real satellite scenes (>200x200), skip >3% boxes on RGB-only buildings and >5% on S2; allow up to 40% on tiny unit-test tiles
+        if target_class == "buildings":
+            max_frac = (0.05 if used_raster_mask else 0.03) if total_pixels > 40_000 else 0.40
+        else:
+            max_frac = 0.70
+        max_box_area = int(total_pixels * max_frac)
 
         raw_boxes = []
         annotated_img = rgb.copy()
+        rgb_buildings_mode = (target_class == "buildings" and not used_raster_mask)
 
         for cnt in contours:
             area = cv2.contourArea(cnt)
             x, y, bw, bh = cv2.boundingRect(cnt)
             box_area = bw * bh
             if area >= min_box_area and box_area <= max_box_area:
+                if rgb_buildings_mode and total_pixels > 40_000:
+                    extent = area / max(float(box_area), 1.0)
+                    aspect = max(bw, bh) / max(min(bw, bh), 1)
+                    if extent < 0.35 or aspect > 3.5:
+                        continue
                 peri = cv2.arcLength(cnt, True)
                 circularity = (4 * np.pi * area) / (peri * peri + 1e-6)
-                cap = 0.70 if used_raster_mask else 0.60
-                box_conf = round(min(cap, max(0.45, 0.50 + float(circularity) * 0.15)), 2)
+                cap = 0.40 if rgb_buildings_mode else (0.70 if used_raster_mask else 0.60)
+                box_conf = round(min(cap, max(0.25 if rgb_buildings_mode else 0.45, (0.30 if rgb_buildings_mode else 0.50) + float(circularity) * 0.15)), 2)
 
                 raw_boxes.append({
                     "label": f"{target_class.replace('_', ' ').capitalize()}",
@@ -291,7 +300,8 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
                     "area_pixels": int(area)
                 })
 
-        bounding_boxes = _nms_boxes(raw_boxes, iou_thresh=0.5, max_keep=20)
+        max_boxes = 10 if rgb_buildings_mode else 20
+        bounding_boxes = _nms_boxes(raw_boxes, iou_thresh=0.5, max_keep=max_boxes)
         for idx, b_item in enumerate(bounding_boxes, start=1):
             b_item["label"] = f"{b_item['label']} #{idx}"
             x1, y1, x2, y2 = b_item["box"]
@@ -310,21 +320,26 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         detected_count = len(bounding_boxes)
         total_target_pixels = int(np.sum(mask > 0))
         target_coverage_pct = round(float((total_target_pixels / total_pixels) * 100), 2)
-        pixel_area_m2 = get_pixel_area_m2(inputs.get("raster_path"), inputs.get("gsd_m"))
-        target_area_ha = pixels_to_hectares(total_target_pixels, pixel_area_m2)
-        total_area_ha = pixels_to_hectares(total_pixels, pixel_area_m2)
+        gsd_m_val = inputs.get("gsd_m")
+        has_known_gsd = bool((raster_path and os.path.exists(raster_path)) or (gsd_m_val is not None and float(gsd_m_val) > 0))
+        pixel_area_m2 = get_pixel_area_m2(raster_path, gsd_m_val) if has_known_gsd else None
+        target_area_ha = pixels_to_hectares(total_target_pixels, pixel_area_m2) if has_known_gsd else None
+        total_area_ha = pixels_to_hectares(total_pixels, pixel_area_m2) if has_known_gsd else None
 
-        # If water_bodies or buildings coverage is below 1%, clear boxes & overlays and report none detected
+        # If water_bodies or buildings coverage is below 1%, or RGB-only buildings exceed 15% on a real scene, clear boxes & overlays
         no_water_found = (target_class == "water_bodies" and target_coverage_pct < 1.0)
-        no_built_found = (target_class == "buildings" and not used_raster_mask and target_coverage_pct < 1.0)
-        no_target_found = no_water_found or no_built_found
+        unreliable_rgb_buildings = (target_class == "buildings" and not used_raster_mask and total_pixels > 40_000 and target_coverage_pct > 15.0)
+        no_built_found = (target_class == "buildings" and not used_raster_mask and (target_coverage_pct < 1.0 or (not unreliable_rgb_buildings and detected_count == 0)))
+        no_target_found = no_water_found or no_built_found or unreliable_rgb_buildings
         if no_target_found:
             bounding_boxes = []
             detected_count = 0
-            target_area_ha = 0.0
-            target_coverage_pct = 0.0
+            if has_known_gsd:
+                target_area_ha = 0.0
+            if not unreliable_rgb_buildings:
+                target_coverage_pct = 0.0
 
-        # 4. Generate Visual Evidences (skip overlay highlighting when nothing detected)
+        # 4. Generate Visual Evidences (skip overlay highlighting when nothing detected or unreliable)
         visual_evidences = []
         if not no_target_found and (detected_count > 0 or target_coverage_pct >= 1.0):
             out_id = str(uuid.uuid4())[:8]
@@ -358,45 +373,73 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
             })
 
         # 5. Natural Language Synthesis
+        ha_unavailable_note = " (hectares unavailable: no ground resolution)" if not has_known_gsd else ""
         if no_water_found:
             findings = [
                 f"Grounding query target: 'water bodies' via {method_used}.",
-                "No significant water bodies detected (0 ha, 0 regions).",
+                "No significant water bodies detected (0% coverage, 0 regions).",
             ]
-            nl_answer = "No significant water bodies detected in this image (0.0 ha, 0 regions)."
+            nl_answer = f"No significant water bodies detected in this image (0% coverage, 0 regions){ha_unavailable_note}."
+        elif unreliable_rgb_buildings:
+            findings = [
+                f"Grounding query target: 'buildings' via {method_used}.",
+                f"Filtered RGB candidate fraction ({target_coverage_pct}%) exceeds 15%; suppressed unreliable boxes.",
+            ]
+            nl_answer = (
+                f"No reliable building detection on this image: RGB-only candidate fraction ({target_coverage_pct}%) "
+                f"exceeded the 15% reliability threshold without a SWIR band{ha_unavailable_note}. "
+                f"For a measured result, use a Sentinel-2 image."
+            )
         elif no_built_found:
             findings = [
                 f"Grounding query target: 'buildings' via {method_used}.",
-                "No significant built-up area detected (0 ha, 0 regions).",
+                "No significant built-up area detected (0% coverage, 0 regions).",
             ]
-            nl_answer = "No significant built-up area detected in this image (0.0 ha, 0 regions)."
+            nl_answer = f"No significant built-up area detected in this image (0% coverage, 0 regions){ha_unavailable_note}."
+        elif target_class == "buildings" and not used_raster_mask:
+            findings = [
+                f"Grounding query target: 'buildings' via {method_used}.",
+                f"Showing top {detected_count} compact candidate built-up area(s) ({target_coverage_pct}% of scene){ha_unavailable_note}.",
+            ]
+            nl_answer = (
+                f"Building detection on RGB-only images is unreliable (no SWIR band). "
+                f"Showing the strongest candidate built-up areas ({detected_count} region(s), {target_coverage_pct}% of scene), indicative only. "
+                f"For a measured result, use a Sentinel-2 image.{ha_unavailable_note}"
+            )
         else:
+            area_phrase = (
+                f"{target_area_ha} hectares ({target_coverage_pct}% of the {total_area_ha} ha scene)"
+                if has_known_gsd
+                else f"{target_coverage_pct}% of the scene{ha_unavailable_note}"
+            )
             findings = [
                 f"Grounding query target: '{target_class.replace('_', ' ')}' via {method_used}.",
                 f"Successfully localized {detected_count} instance(s) matching spatial/spectral criteria.",
-                f"Aggregate spatial coverage: {target_coverage_pct}% ({target_area_ha} ha of {total_area_ha} ha).",
+                f"Aggregate spatial coverage: {area_phrase}.",
                 "Bounding coordinates and polygon masks computed."
             ]
 
             nl_answer = (
                 f"Object localization completed for '{target_class.replace('_', ' ')}' using {method_used}. "
                 f"The system detected and localized {detected_count} candidate region(s) encompassing "
-                f"{target_area_ha} hectares ({target_coverage_pct}% of the {total_area_ha} ha scene). "
+                f"{area_phrase}. "
                 f"Spatial bounding boxes and segmentation contours have been projected onto the visual evidence canvas."
             )
             if high_built_fraction_warning:
                 nl_answer += " Note: high built-up fraction, verify visually."
 
-        stats = {
+        stats: Dict[str, Any] = {
             "target_class": target_class,
             "method": method_used,
             "detected_instances_count": detected_count,
             "total_coverage_pct": target_coverage_pct,
-            "target_area_hectares": target_area_ha,
-            "total_area_hectares": total_area_ha,
-            "pixel_area_m2": round(pixel_area_m2, 2),
-            "top_box_coordinates": bounding_boxes[:5]
+            "hectares_available": has_known_gsd,
+            "top_box_coordinates": bounding_boxes[:5],
         }
+        if has_known_gsd:
+            stats["target_area_hectares"] = target_area_ha
+            stats["total_area_hectares"] = total_area_ha
+            stats["pixel_area_m2"] = round(pixel_area_m2, 2)
 
         if used_raster_mask:
             confidence = 0.70 if (target_class == "buildings" and detected_count > 0) else (0.86 if detected_count > 0 else 0.75)
@@ -405,6 +448,12 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
             confidence_label = f"Baseline Metric ({method_used})"
             confidence_rationale = (
                 f"Computed using {method_used} and contour extraction for target class '{target_class}' (baseline, not a trained neural detector)."
+            )
+        elif target_class == "buildings":
+            confidence = 0.25 if unreliable_rgb_buildings else (0.38 if detected_count > 0 else 0.30)
+            confidence_label = f"Indicative Only ({method_used})"
+            confidence_rationale = (
+                "RGB heuristic, no SWIR or NIR band, indicative only; cannot reliably separate buildings from bare soil."
             )
         else:
             confidence = 0.58 if detected_count > 0 else 0.50

@@ -103,8 +103,19 @@ export function ChatThread({
               </div>
             )}
 
-            <div className="rounded-xl border border-border bg-background p-3 text-[13px] font-normal text-foreground leading-relaxed">
-              {msg.content}
+            <div
+              className={`rounded-xl border p-3 text-[13px] font-normal text-foreground leading-relaxed space-y-1.5 ${
+                msg.analysis && msg.analysis.confidence !== null && msg.analysis.confidence !== undefined && msg.analysis.confidence < 0.5
+                  ? "border-amber-500/40 bg-amber-500/10"
+                  : "border-border bg-background"
+              }`}
+            >
+              {msg.analysis && msg.analysis.confidence !== null && msg.analysis.confidence !== undefined && msg.analysis.confidence < 0.5 && (
+                <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                  Indicative only
+                </span>
+              )}
+              <p>{msg.content}</p>
             </div>
 
             {msg.analysis && (

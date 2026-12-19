@@ -174,3 +174,38 @@ def test_localization_multiband_builtup_excludes_soil_veg_water_and_caps_boxes(t
         x1, y1, x2, y2 = b["box"]
         assert (x2 - x1) * (y2 - y1) <= h * w * 0.05
         assert x1 >= 30 and y1 >= 30 and x2 <= 65 and y2 <= 65
+
+
+def test_rgb_only_buildings_low_confidence_no_hectares_and_15pct_guard(tmp_path):
+    """Plain RGB image (no raster_path, no GSD) caps conf <= 0.40, omits hectares, and suppresses >15% noisy detections."""
+    # Case A: modest compact bright building block (~2.5% of 300x300)
+    h, w = 300, 300
+    img = np.full((h, w, 3), [35, 95, 35], dtype=np.uint8)  # forest/veg background
+    img[120:165, 120:165] = [195, 195, 200]  # 45x45 = 2.25% concrete roof
+    img[125:160:3, 125:160:3] = [85, 85, 90]
+    p_ok = tmp_path / "rgb_modest.png"
+    cv2.imwrite(str(p_ok), cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
+
+    res_ok = ObjectLocalizationAnalyzer().execute({
+        "primary_image_path": str(p_ok),
+        "user_query": "where are the buildings?",
+    })
+    assert res_ok["confidence"] <= 0.40
+    assert len(res_ok["bounding_boxes"]) <= 10
+    assert res_ok["statistics"]["hectares_available"] is False
+    assert "target_area_hectares" not in res_ok["statistics"]
+    assert "hectares unavailable: no ground resolution" in res_ok["natural_language_answer"].lower()
+    assert "unreliable (no swir band)" in res_ok["natural_language_answer"].lower()
+
+    # Case B: noisy high-edge scene (>15% built-up fraction) -> suppressed with 0 boxes
+    rng = np.random.default_rng(5)
+    noisy = rng.integers(60, 220, size=(h, w, 3), dtype=np.uint8)
+    p_noisy = tmp_path / "rgb_noisy.png"
+    cv2.imwrite(str(p_noisy), cv2.cvtColor(noisy, cv2.COLOR_RGB2BGR))
+    res_noisy = ObjectLocalizationAnalyzer().execute({
+        "primary_image_path": str(p_noisy),
+        "user_query": "where are the buildings?",
+    })
+    assert res_noisy["bounding_boxes"] == []
+    assert res_noisy["confidence"] <= 0.40
+    assert "no reliable building detection on this image" in res_noisy["natural_language_answer"].lower()

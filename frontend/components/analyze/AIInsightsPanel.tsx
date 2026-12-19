@@ -295,7 +295,19 @@ export function AIInsightsPanel({ analysis, isLoading = false }: AIInsightsPanel
             </div>
 
             {/* Natural Language Answer Box */}
-            <div className="rounded-xl border border-primary/25 bg-primary/5 p-3.5 space-y-2 relative">
+            <div
+              className={`rounded-xl border p-3.5 space-y-2 relative ${
+                analysis.confidence !== null && analysis.confidence !== undefined && analysis.confidence < 0.5
+                  ? "border-amber-500/40 bg-amber-500/10"
+                  : "border-primary/25 bg-primary/5"
+              }`}
+            >
+              {analysis.confidence !== null && analysis.confidence !== undefined && analysis.confidence < 0.5 && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                  <AlertTriangle className="h-3 w-3" />
+                  Indicative only
+                </span>
+              )}
               {usedPrimaryOnly && (
                 <span className="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
                   Answering from the primary image only
