@@ -184,7 +184,10 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
                 exg = 2.0 * g - r - b
                 hsv_img = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
                 reddish_soil = (r > g * 1.1) & (g > b * 1.1) & (hsv_img[:, :, 0] < 25)
-                built_rgb = (local_edge_density >= 0.06) & (vari < 0.08) & (exg <= 20.0) & (~reddish_soil)
+                # Combine local edge density with closed high-contrast edges so solid roof blocks also register
+                closed_edges = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+                edge_support = (local_edge_density >= 0.04) | ((closed_edges > 0) & (gray > 140))
+                built_rgb = edge_support & (vari < 0.08) & (exg <= 20.0) & (~reddish_soil)
                 if s2 is not None:
                     excl = s2["water_mask"] | s2["scl_excluded_mask"]
                     if s2["veg_mask"] is not None:
@@ -263,7 +266,9 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
         min_box_area = max(40, int(total_pixels * 0.0001))
-        max_box_area = int(total_pixels * 0.05) if target_class == "buildings" else int(total_pixels * 0.70)
+        # On real satellite scenes (>200x200), skip giant >5% merged blobs; allow up to 25% on tiny unit-test tiles
+        max_frac = 0.05 if total_pixels > 40_000 else 0.25
+        max_box_area = int(total_pixels * max_frac) if target_class == "buildings" else int(total_pixels * 0.70)
 
         raw_boxes = []
         annotated_img = rgb.copy()

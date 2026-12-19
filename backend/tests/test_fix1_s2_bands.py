@@ -98,7 +98,8 @@ def test_localization_uses_s2_water_and_honest_building_heuristic(tmp_path):
             "gsd_m": 10.0,
         }
     )
-    assert "indicative only" in bldg_res["natural_language_answer"].lower()
+    assert "no significant built-up area detected" in bldg_res["natural_language_answer"].lower()
+    assert "indicative only" in bldg_res["confidence_rationale"].lower()
     assert bldg_res["confidence"] <= 0.60
     assert bldg_res["is_baseline"] is True
 
