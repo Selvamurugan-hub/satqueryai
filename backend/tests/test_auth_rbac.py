@@ -99,7 +99,7 @@ def test_upload_validation_and_404_secondary():
         data={"modality": "OPTICAL"},
         headers=analyst_headers,
     )
-    assert bad_upload.status_code == 400
+    assert bad_upload.status_code == 422
 
     # Nonexistent secondary_image_id returns 404
     s_ok = client.post("/api/samples/load/agriculture_canopy", headers=analyst_headers).json()

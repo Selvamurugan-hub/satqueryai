@@ -21,24 +21,33 @@ class TaskClassifier:
         "region", "area", "hectare", "km2", "aoi", "scene", "tile", "pixel",
         "terrain", "soil", "green", "built", "analyze", "profile", "overview",
         "describe", "what do you see", "in this",
-        # Common typos & Hindi/Telugu transliterated terms
-        "bilding", "bildings", "builing", "paani", "pani", "neeru", "neru",
-        "jal", "khet", "panta", "pachha", "chettu", "imarat",
+        # Common typos (substring-safe)
+        "bilding", "bildings", "builing",
+    )
+
+    _WORD_BOUNDARY_KEYWORDS = (
+        # Hindi / Telugu transliterated terms (matched as whole words to avoid e.g. 'spanish' -> 'pani')
+        "paani", "pani", "neeru", "neru", "jal", "khet", "panta", "pachha", "chettu", "imarat",
     )
 
     _FUZZY_TARGETS = (
-        "satellite", "water", "river", "flood", "building", "buildings",
-        "structure", "urban", "vegetation", "forest", "agriculture", "crop",
-        "change", "compare", "sentinel", "ndvi", "ndwi", "ndbi", "raster",
+        "satellite", "building", "buildings", "structure",
+        "vegetation", "forest", "agriculture", "change", "compare",
+        "sentinel", "raster",
     )
 
     @staticmethod
     def _has_fuzzy_domain_word(q: str) -> bool:
         tokens = re.findall(r"[a-z]+", q)
         for tok in tokens:
-            if len(tok) >= 5 and difflib.get_close_matches(tok, TaskClassifier._FUZZY_TARGETS, n=1, cutoff=0.82):
+            if len(tok) >= 6 and difflib.get_close_matches(tok, TaskClassifier._FUZZY_TARGETS, n=1, cutoff=0.85):
                 return True
         return False
+
+    @staticmethod
+    def _has_word_keyword(q: str) -> bool:
+        tokens = set(re.findall(r"[a-z]+", q))
+        return bool(tokens.intersection(TaskClassifier._WORD_BOUNDARY_KEYWORDS))
 
     @staticmethod
     def is_in_scope(query: str) -> bool:
@@ -46,6 +55,8 @@ class TaskClassifier:
         if not q:
             return False
         if any(kw in q for kw in TaskClassifier._DOMAIN_KEYWORDS):
+            return True
+        if TaskClassifier._has_word_keyword(q):
             return True
         return TaskClassifier._has_fuzzy_domain_word(q)
 
@@ -93,7 +104,7 @@ class TaskClassifier:
         if q.endswith("?") or any(q.startswith(w) for w in ["is ", "are ", "how ", "what ", "does ", "can ", "do ", "why ", "which "]):
             return "VISUAL_QUESTION_ANSWERING"
 
-        if any(w in q for w in ["paani", "pani", "neeru", "neru", "jal", "khet", "panta", "pachha", "chettu", "imarat"]):
+        if TaskClassifier._has_word_keyword(q):
             return "VISUAL_QUESTION_ANSWERING"
 
         # Check for spectral / single image analysis keywords
