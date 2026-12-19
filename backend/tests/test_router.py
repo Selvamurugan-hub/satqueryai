@@ -21,6 +21,17 @@ def test_classifier_returns_unsupported_for_out_of_scope_queries():
     assert TaskClassifier.classify("Write a poem about cats.", has_primary=True, has_secondary=False) == "UNSUPPORTED"
     assert TaskClassifier.classify("What is the capital of France?", has_primary=True, has_secondary=False) == "UNSUPPORTED"
     assert TaskClassifier.classify("How do I bake a chocolate cake?", has_primary=True, has_secondary=True) == "UNSUPPORTED"
+    assert TaskClassifier.classify("what is the weather tomorrow", has_primary=True, has_secondary=False) == "UNSUPPORTED"
+    assert TaskClassifier.classify("who is the prime minister", has_primary=True, has_secondary=False) == "UNSUPPORTED"
+    assert TaskClassifier.classify("how many people live here", has_primary=True, has_secondary=False) == "UNSUPPORTED"
+    assert TaskClassifier.classify("predict next year's rainfall", has_primary=True, has_secondary=False) == "UNSUPPORTED"
+
+
+def test_classifier_handles_typos_and_transliteration():
+    assert TaskClassifier.classify("wher are the bildings?", has_primary=True, has_secondary=False) == "OBJECT_LOCALIZATION"
+    assert TaskClassifier.classify("neeru entha undi ee photo lo?", has_primary=True, has_secondary=False) == "VISUAL_QUESTION_ANSWERING"
+    assert TaskClassifier.classify("paani kitna hai is image mein?", has_primary=True, has_secondary=False) == "VISUAL_QUESTION_ANSWERING"
+    assert TaskClassifier.classify("paani kitna hai", has_primary=True, has_secondary=False) == "VISUAL_QUESTION_ANSWERING"
 
 
 def test_agent_controller_returns_refusal_message(tmp_path: Path):
