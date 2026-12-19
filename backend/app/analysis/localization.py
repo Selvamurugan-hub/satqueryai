@@ -185,7 +185,8 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
                 hsv_img = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
                 reddish_soil = (r > g * 1.1) & (g > b * 1.1) & (hsv_img[:, :, 0] < 25)
                 # Combine local edge density with closed high-contrast edges so solid roof blocks also register
-                closed_edges = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+                edges_3px = cv2.dilate(edges, np.ones((3, 3), np.uint8))
+                closed_edges = cv2.morphologyEx(edges_3px, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
                 edge_support = (local_edge_density >= 0.04) | ((closed_edges > 0) & (gray > 140))
                 built_rgb = edge_support & (vari < 0.08) & (exg <= 20.0) & (~reddish_soil)
                 if s2 is not None:
