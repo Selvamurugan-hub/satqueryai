@@ -383,24 +383,14 @@ export function SwipeCanvas({
             </div>
 
             {/* T1 & T2 pill labels */}
-            <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 rounded-full bg-slate-950/75 px-2.5 py-0.5 text-[11px] font-medium text-white border border-white/15">
+            <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 rounded-full bg-slate-950/75 px-2.5 py-0.5 text-[11px] font-medium text-white border border-white/15">
               {t1Label}
             </div>
-            <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 rounded-full bg-slate-950/75 px-2.5 py-0.5 text-[11px] font-medium text-white border border-white/15">
+            <div className="pointer-events-none absolute top-2.5 right-2.5 z-20 rounded-full bg-slate-950/75 px-2.5 py-0.5 text-[11px] font-medium text-white border border-white/15">
               {t2Label}
             </div>
 
             {renderRegionBoxes()}
-            {isActiveDifferenceMap && (
-              <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-20 w-48 rounded-lg border border-border bg-card/95 px-2.5 py-1.5 text-[10px] text-foreground">
-                <p className="font-medium leading-tight mb-1">Difference map (change intensity)</p>
-                <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-blue-600 via-emerald-400 to-red-600" />
-                <div className="mt-0.5 flex items-center justify-between text-[10px] text-muted-foreground">
-                  <span>Low change</span>
-                  <span>High change</span>
-                </div>
-              </div>
-            )}
 
             {analysisResult && evidences.length === 0 && regions.length === 0 && (
               <div
@@ -429,33 +419,6 @@ export function SwipeCanvas({
               </div>
             </div>
 
-            {/* Bottom-left legend card */}
-            <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-20 flex items-center gap-3 rounded-lg border border-border bg-card/95 px-2.5 py-1 text-[11px] font-normal text-foreground">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-[2px] bg-amber-600" />
-                <span>Vegetation loss</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-[2px] bg-blue-500" />
-                <span>Water</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-[2px] bg-emerald-500" />
-                <span>Stable</span>
-              </span>
-            </div>
-
-            {/* Separate Difference map colour-scale legend (shown only while Difference map layer is active) */}
-            {isActiveDifferenceMap && (
-              <div className="pointer-events-none absolute bottom-2.5 right-2.5 z-20 w-44 rounded-lg border border-border bg-card/95 px-2.5 py-1.5 text-[10px] text-foreground">
-                <p className="font-medium leading-tight mb-1">Difference map (change intensity)</p>
-                <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-blue-600 via-emerald-400 to-red-600" />
-                <div className="mt-0.5 flex items-center justify-between text-[10px] text-muted-foreground">
-                  <span>Low change</span>
-                  <span>High change</span>
-                </div>
-              </div>
-            )}
           </div>
         ) : activeView === "change_map" ? (
           <div className="relative h-full w-full bg-slate-950">
@@ -479,16 +442,6 @@ export function SwipeCanvas({
               </div>
             )}
             {renderRegionBoxes()}
-            {isActiveDifferenceMap && (
-              <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-20 w-48 rounded-lg border border-border bg-card/95 px-2.5 py-1.5 text-[10px] text-foreground">
-                <p className="font-medium leading-tight mb-1">Difference map (change intensity)</p>
-                <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-blue-600 via-emerald-400 to-red-600" />
-                <div className="mt-0.5 flex items-center justify-between text-[10px] text-muted-foreground">
-                  <span>Low change</span>
-                  <span>High change</span>
-                </div>
-              </div>
-            )}
 
             {analysisResult && evidences.length === 0 && regions.length === 0 && (
               <div

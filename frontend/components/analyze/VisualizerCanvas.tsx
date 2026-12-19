@@ -283,18 +283,6 @@ export function VisualizerCanvas({
           </div>
         )}
 
-        {/* Bottom-left Difference map colour-scale legend (shown only while Difference map layer is active) */}
-        {isActiveDifferenceMap && activeLayer !== "split" && activeLayer !== "side-by-side" && (
-          <div className="absolute bottom-3 left-3 z-10 w-52 rounded-xl border border-border bg-card/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-2 text-[10px] shadow-sm">
-            <p className="font-semibold text-foreground mb-1.5">Difference map (change intensity)</p>
-            <div className="h-2 w-full rounded-full bg-gradient-to-r from-blue-600 via-emerald-400 to-red-600" />
-            <div className="mt-1 flex items-center justify-between text-[10px] text-muted-foreground">
-              <span>Low change</span>
-              <span>High change</span>
-            </div>
-          </div>
-        )}
-
         {/* Bottom-right Coordinate Cursor Readout */}
         {cursorPos && (
           <div className="absolute bottom-3 right-3 z-10 flex items-center space-x-2 rounded-lg bg-card/90 dark:bg-slate-900/90 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono text-muted-foreground border border-border shadow-sm">
