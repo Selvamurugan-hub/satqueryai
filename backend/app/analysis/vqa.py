@@ -16,14 +16,39 @@ NDWI_WATER_THRESHOLD = 0.05  # Matches backend/scripts/eval_metrics.py
 NDVI_VEG_THRESHOLD = 0.2
 
 
-def detect_rgb_water_mask(rgb: np.ndarray) -> np.ndarray:
+def detect_false_colour_rgb(rgb: np.ndarray) -> bool:
+    """
+    Detect false-colour or non-natural-colour RGB uploads (e.g., NIR-R-G or SWIR composites):
+    high fraction of saturated unnatural hues (magenta/pink/purple/crimson) or high colour variance
+    without a dominant natural green/brown/blue/neutral distribution.
+    """
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+    hue = hsv[:, :, 0]
+    sat = hsv[:, :, 1]
+
+    # Magenta / purple / hot-pink / neon-red hues rarely dominate natural Earth RGB scenes
+    unnatural_hue = (sat >= 50) & ((hue >= 132) | (hue <= 7))
+    unnatural_frac = float(np.mean(unnatural_hue))
+
+    natural_or_neutral = (sat < 40) | ((hue >= 8) & (hue <= 130))
+    natural_frac = float(np.mean(natural_or_neutral))
+
+    rgb_std = float(np.std(rgb.astype(np.float32)))
+    return bool(unnatural_frac >= 0.12 or (natural_frac < 0.78 and rgb_std > 48.0))
+
+
+def detect_rgb_water_components(rgb: np.ndarray) -> Tuple[np.ndarray, np.ndarray, bool]:
     """
     RGB-only water heuristic (used only when no multispectral raster_path exists).
-    Combines:
+    Returns (standard_water_mask, dark_water_candidate_mask, is_false_colour).
     - Pass A (blue/clear water): B >= R, B >= G * 0.95, Hue 170-260 deg (H 85..130), S >= 35, V >= 25, local std < 18.
     - Pass B (turbid green-grey river water): smooth texture (local std < 11), non-shadow brightness (V 60..215),
-      pale green-grey/cyan hue (H 45..130, S 12..110), distinct from bright green vegetation (VARI < 0.08)
-      and warm soil (B >= R * 0.85), plus elongated river shape (aspect >= 2.2) or large >= 1.5% extent.
+      pale green-grey/cyan hue (H 45..130, S 12..110), distinct from bright green vegetation and warm soil,
+      plus elongated river shape (aspect >= 2.2) or large >= 1.5% extent.
+    - Pass C (conservative dark-water candidates): very dark (V 5..65), low-saturation (S <= 85),
+      smooth (local std < 5.5), not dark green canopy, large (>= 1.5% of image) and either >= 4% extent
+      or elongated winding river (aspect >= 2.2, bbox fill_ratio < 0.85) so rectangular building shadows
+      and textured canopy stay excluded.
     """
     h, w = rgb.shape[:2]
     total_px = max(h * w, 1)
@@ -70,12 +95,12 @@ def detect_rgb_water_mask(rgb: np.ndarray) -> np.ndarray:
     turbid_raw = cv2.morphologyEx(turbid_raw, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
 
     min_cc_area = max(50, int(total_px * 0.002))
-    clean_mask = np.zeros((h, w), dtype=bool)
+    standard_mask = np.zeros((h, w), dtype=bool)
 
     n_b, lbl_b, st_b, _ = cv2.connectedComponentsWithStats(blue_raw, connectivity=8)
     for lbl in range(1, n_b):
         if st_b[lbl, cv2.CC_STAT_AREA] >= min_cc_area:
-            clean_mask[lbl_b == lbl] = True
+            standard_mask[lbl_b == lbl] = True
 
     n_t, lbl_t, st_t, _ = cv2.connectedComponentsWithStats(turbid_raw, connectivity=8)
     for lbl in range(1, n_t):
@@ -86,9 +111,41 @@ def detect_rgb_water_mask(rgb: np.ndarray) -> np.ndarray:
         bh = max(int(st_t[lbl, cv2.CC_STAT_HEIGHT]), 1)
         aspect = max(bw, bh) / min(bw, bh)
         if aspect >= 2.2 or area >= int(total_px * 0.015):
-            clean_mask[lbl_t == lbl] = True
+            standard_mask[lbl_t == lbl] = True
 
-    return clean_mask
+    # Pass C: conservative dark-water candidate rule (exclude shadows & dark canopy)
+    not_dark_green_canopy = ~((g > r + 10.0) & (g > b + 10.0))
+    dark_raw = (
+        (val >= 5)
+        & (val <= 65)
+        & (sat <= 85)
+        & (local_std < 5.5)
+        & not_dark_green_canopy
+        & (~standard_mask)
+    ).astype(np.uint8) * 255
+    dark_raw = cv2.morphologyEx(dark_raw, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+
+    dark_mask = np.zeros((h, w), dtype=bool)
+    min_dark_area = max(600, int(total_px * 0.015))
+    n_d, lbl_d, st_d, _ = cv2.connectedComponentsWithStats(dark_raw, connectivity=8)
+    for lbl in range(1, n_d):
+        area = int(st_d[lbl, cv2.CC_STAT_AREA])
+        if area < min_dark_area:
+            continue
+        bw = max(int(st_d[lbl, cv2.CC_STAT_WIDTH]), 1)
+        bh = max(int(st_d[lbl, cv2.CC_STAT_HEIGHT]), 1)
+        aspect = max(bw, bh) / min(bw, bh)
+        fill_ratio = area / max(float(bw * bh), 1.0)
+        if area >= int(total_px * 0.04) or (aspect >= 2.2 and fill_ratio < 0.85):
+            dark_mask[lbl_d == lbl] = True
+
+    return standard_mask, dark_mask, detect_false_colour_rgb(rgb)
+
+
+def detect_rgb_water_mask(rgb: np.ndarray) -> np.ndarray:
+    """Backwards-compatible wrapper returning combined RGB standard + dark-water candidate mask."""
+    standard_mask, dark_mask, _ = detect_rgb_water_components(rgb)
+    return standard_mask | dark_mask
 
 
 def _read_s2_spectral_masks(
@@ -268,8 +325,10 @@ class VQAAnalyzer(AnalysisTool):
         else:
             veg_mask = (vari > 0.08)
             veg_pct = round(float((np.sum(veg_mask) / total_pixels) * 100), 2)
-            water_mask = detect_rgb_water_mask(rgb)
+            std_water_mask, dark_water_mask, is_false_colour = detect_rgb_water_components(rgb)
+            water_mask = std_water_mask | dark_water_mask
             water_pct = round(float((np.sum(water_mask) / total_pixels) * 100), 2)
+            dark_water_pct = round(float((np.sum(dark_water_mask) / total_pixels) * 100), 2)
             bright_built_mask = (gray > 130) & (np.abs(r - b) > 15)
             urban_pct = round(float((np.sum(bright_built_mask) / total_pixels) * 100), 2)
 
@@ -277,6 +336,13 @@ class VQAAnalyzer(AnalysisTool):
             water_ha = pixels_to_hectares(int(np.sum(water_mask)), pixel_area_m2)
             urban_ha = pixels_to_hectares(int(np.sum(bright_built_mask)), pixel_area_m2)
             total_ha = pixels_to_hectares(total_pixels, pixel_area_m2)
+
+        if not using_raster:
+            pass
+        else:
+            is_false_colour = False
+            dark_water_mask = np.zeros((h, w), dtype=bool)
+            dark_water_pct = 0.0
 
         # 2. Query Reasoning & Answering Logic
         q_lower = user_query.lower()
@@ -292,21 +358,47 @@ class VQAAnalyzer(AnalysisTool):
 
         if any(w_word in q_lower for w_word in ["water", "river", "lake", "ocean", "sea", "flood", "pond", "paani", "neeru", "neru", "jal"]):
             if water_pct >= 1.0:
-                answer = (
-                    f"Yes, distinct water bodies are visible in this scene, covering approximately "
-                    f"{water_ha} hectares ({water_pct}% of the {total_ha} ha analyzed area) using {water_method}."
-                )
-                findings.append(f"Identified open water via {water_method}: {water_ha} ha ({water_pct}%).")
-                confidence = 0.88 if using_raster else 0.58
+                if not using_raster and np.any(dark_water_mask) and not np.any(std_water_mask):
+                    answer = (
+                        f"Possible water (dark) candidates detected covering approximately {water_pct}% of the scene "
+                        f"({water_ha} ha at nominal scale) using {water_method}, indicative only."
+                    )
+                    findings.append(f"Detected possible water (dark) candidates via {water_method}: {water_pct}%.")
+                    confidence = 0.38
+                    confidence_label = "Indicative only (possible water (dark) RGB candidate)"
+                elif not using_raster and np.any(dark_water_mask):
+                    answer = (
+                        f"Water and possible water (dark) candidates detected, covering approximately "
+                        f"{water_pct}% of the scene ({water_ha} ha) using {water_method}."
+                    )
+                    findings.append(f"Identified water ({water_pct}%, including {dark_water_pct}% possible water (dark)) via {water_method}.")
+                    confidence = 0.55
+                    confidence_label = f"Indicative only ({water_method})"
+                else:
+                    answer = (
+                        f"Yes, distinct water bodies are visible in this scene, covering approximately "
+                        f"{water_ha} hectares ({water_pct}% of the {total_ha} ha analyzed area) using {water_method}."
+                    )
+                    findings.append(f"Identified open water via {water_method}: {water_ha} ha ({water_pct}%).")
+                    confidence = 0.88 if using_raster else 0.58
+                    confidence_label = f"Baseline Metric ({water_method})"
                 focus_mask = water_mask.astype(np.uint8) * 255
             else:
                 water_ha = 0.0
                 water_pct = 0.0
-                answer = "No significant water bodies detected in this image (0.0 ha, 0 regions)."
+                if using_raster:
+                    answer = "No significant water bodies detected in this image (0.0 ha, 0 regions)."
+                    confidence = 0.82
+                    confidence_label = f"Baseline Metric ({water_method})"
+                else:
+                    answer = (
+                        "No water found by the RGB colour check. This is unreliable for images without spectral bands "
+                        "(false-colour or dark water can be missed). For a measured result, import the scene as a Sentinel-2 GeoTIFF (Explore page)."
+                    )
+                    confidence = 0.35
+                    confidence_label = "Indicative only (RGB colour check)"
                 findings.append(f"No contiguous water signature detected via {water_method} (< 1% coverage).")
-                confidence = 0.82 if using_raster else 0.55
                 focus_mask = np.zeros((h, w), dtype=np.uint8)
-            confidence_label = f"Baseline Metric ({water_method})"
 
         elif any(b_word in q_lower for b_word in ["building", "bilding", "builing", "structure", "house", "urban", "city", "built", "imarat"]):
             if urban_pct > 3.0 or edge_pct > 5.0:
@@ -389,16 +481,26 @@ class VQAAnalyzer(AnalysisTool):
                 if area < min_box_area:
                     continue
                 x, y, bw, bh = cv2.boundingRect(cnt)
+                is_dark_cand = (not using_raster) and bool(np.any(dark_water_mask[y:y + bh, x:x + bw])) and not bool(np.any(std_water_mask[y:y + bh, x:x + bw]))
+                box_label = f"Possible water (dark) #{idx}" if is_dark_cand else f"Focus Region #{idx}"
+                box_cap = 0.40 if is_dark_cand else 0.60
                 vqa_boxes.append({
-                    "label": f"Focus Region #{idx}",
-                    "confidence": round(min(confidence, 0.60) if not using_raster else confidence, 2),
+                    "label": box_label,
+                    "confidence": round(min(confidence, box_cap) if not using_raster else confidence, 2),
                     "box": [int(x), int(y), int(x + bw), int(y + bh)],
                     "area_pixels": int(area),
                 })
 
+        if is_false_colour and not using_raster:
+            fc_warn = "colours look non-natural; colour-based results may be wrong."
+            answer = f"{answer} Warning: {fc_warn}"
+            findings.append(f"Warning: {fc_warn}")
+
         if not using_raster:
-            confidence = round(min(confidence, 0.60), 2)
-            confidence_label = f"RGB Heuristic ({water_method if 'water' in q_lower else 'indicative only'})"
+            cap_val = 0.40 if ("water" in q_lower and (water_pct < 1.0 or (np.any(dark_water_mask) and not np.any(std_water_mask)))) else 0.60
+            confidence = round(min(confidence, cap_val), 2)
+            if "Indicative only" not in confidence_label:
+                confidence_label = f"Indicative only ({water_method if 'water' in q_lower else 'RGB heuristic'})"
 
         stats = {
             "query": user_query,
@@ -414,6 +516,8 @@ class VQAAnalyzer(AnalysisTool):
             "water_area_hectares": water_ha,
             "total_area_hectares": total_ha,
             "structural_edge_density_pct": edge_pct,
+            "false_colour_warning": is_false_colour,
+            "dark_water_candidates_pct": dark_water_pct,
         }
         if using_raster:
             stats["mean_ndwi"] = s2["mean_ndwi"]

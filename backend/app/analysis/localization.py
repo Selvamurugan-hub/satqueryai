@@ -14,6 +14,8 @@ from backend.app.analysis.vqa import (
     NDVI_VEG_THRESHOLD,
     SCL_CLOUD_SHADOW_CLASSES,
     _read_s2_spectral_masks,
+    detect_false_colour_rgb,
+    detect_rgb_water_components,
     detect_rgb_water_mask,
 )
 from backend.app.utils.geo import get_pixel_area_m2, pixels_to_hectares
@@ -93,6 +95,10 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         used_raster_mask = False
 
         high_built_fraction_warning = False
+
+        std_water_mask = np.zeros((h, w), dtype=bool)
+        dark_water_mask = np.zeros((h, w), dtype=bool)
+        is_false_colour = detect_false_colour_rgb(rgb) if s2 is None else False
 
         if target_class == "buildings":
             color_tag = [239, 68, 68]  # Red for buildings
@@ -223,7 +229,8 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
                 method_used = f"NDWI > {NDWI_WATER_THRESHOLD} (Sentinel-2 rasterio, SCL-masked)"
                 used_raster_mask = True
             else:
-                mask = detect_rgb_water_mask(rgb).astype(np.uint8) * 255
+                std_water_mask, dark_water_mask, is_false_colour = detect_rgb_water_components(rgb)
+                mask = (std_water_mask | dark_water_mask).astype(np.uint8) * 255
                 method_used = "RGB hue/texture water heuristic (no NIR band)"
 
         elif target_class == "vegetation":
@@ -268,6 +275,10 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
 
         min_box_area = max(40, int(total_pixels * 0.0001))
         # On real satellite scenes (>200x200), skip >3% boxes on RGB-only buildings and >5% on S2; allow up to 40% on tiny unit-test tiles
+        std_water_mask = np.zeros((h, w), dtype=bool)
+        dark_water_mask = np.zeros((h, w), dtype=bool)
+        is_false_colour = detect_false_colour_rgb(rgb) if s2 is None else False
+
         if target_class == "buildings":
             max_frac = (0.05 if used_raster_mask else 0.03) if total_pixels > 40_000 else 0.40
         else:
@@ -303,8 +314,17 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         max_boxes = 10 if rgb_buildings_mode else 20
         bounding_boxes = _nms_boxes(raw_boxes, iou_thresh=0.5, max_keep=max_boxes)
         for idx, b_item in enumerate(bounding_boxes, start=1):
-            b_item["label"] = f"{b_item['label']} #{idx}"
             x1, y1, x2, y2 = b_item["box"]
+            if (
+                target_class == "water_bodies"
+                and not used_raster_mask
+                and bool(np.any(dark_water_mask[y1:y2, x1:x2]))
+                and not bool(np.any(std_water_mask[y1:y2, x1:x2]))
+            ):
+                b_item["label"] = f"Possible water (dark) #{idx}"
+                b_item["confidence"] = round(min(float(b_item["confidence"]), 0.40), 2)
+            else:
+                b_item["label"] = f"{b_item['label']} #{idx}"
             cv2.rectangle(annotated_img, (x1, y1), (x2, y2), color_tag, 2)
             cv2.putText(
                 annotated_img,
@@ -375,11 +395,22 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
         # 5. Natural Language Synthesis
         ha_unavailable_note = " (hectares unavailable: no ground resolution)" if not has_known_gsd else ""
         if no_water_found:
-            findings = [
-                f"Grounding query target: 'water bodies' via {method_used}.",
-                "No significant water bodies detected (0% coverage, 0 regions).",
-            ]
-            nl_answer = f"No significant water bodies detected in this image (0% coverage, 0 regions){ha_unavailable_note}."
+            if used_raster_mask:
+                findings = [
+                    f"Grounding query target: 'water bodies' via {method_used}.",
+                    "No significant water bodies detected (0% coverage, 0 regions).",
+                ]
+                nl_answer = f"No significant water bodies detected in this image (0% coverage, 0 regions){ha_unavailable_note}."
+            else:
+                findings = [
+                    f"Grounding query target: 'water bodies' via {method_used}.",
+                    "No water found by the RGB colour check (< 1% coverage).",
+                ]
+                nl_answer = (
+                    "No water found by the RGB colour check. This is unreliable for images without spectral bands "
+                    "(false-colour or dark water can be missed). For a measured result, import the scene as a Sentinel-2 GeoTIFF (Explore page)"
+                    f"{ha_unavailable_note}."
+                )
         elif unreliable_rgb_buildings:
             findings = [
                 f"Grounding query target: 'buildings' via {method_used}.",
@@ -411,6 +442,20 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
                 f"Showing the strongest candidate built-up areas ({detected_count} region(s), {area_part}), indicative only. "
                 f"For a measured result, use a Sentinel-2 image.{ha_unavailable_note}"
             )
+        elif target_class == "water_bodies" and not used_raster_mask and np.any(dark_water_mask) and not np.any(std_water_mask):
+            area_phrase = (
+                f"{target_area_ha} hectares ({target_coverage_pct}% of the {total_area_ha} ha scene)"
+                if has_known_gsd
+                else f"{target_coverage_pct}% of the scene{ha_unavailable_note}"
+            )
+            findings = [
+                f"Grounding query target: 'water bodies' via {method_used}.",
+                f"Detected {detected_count} possible water (dark) candidate region(s) covering {area_phrase}.",
+            ]
+            nl_answer = (
+                f"Possible water (dark) candidates detected ({detected_count} region(s), {area_phrase}) "
+                f"using {method_used}, indicative only. For a measured result, use a Sentinel-2 GeoTIFF."
+            )
         else:
             area_phrase = (
                 f"{target_area_ha} hectares ({target_coverage_pct}% of the {total_area_ha} ha scene)"
@@ -433,12 +478,18 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
             if high_built_fraction_warning:
                 nl_answer += " Note: high built-up fraction, verify visually."
 
+        if is_false_colour and not used_raster_mask:
+            fc_warn = "colours look non-natural; colour-based results may be wrong."
+            nl_answer = f"{nl_answer} Warning: {fc_warn}"
+            findings.append(f"Warning: {fc_warn}")
+
         stats: Dict[str, Any] = {
             "target_class": target_class,
             "method": method_used,
             "detected_instances_count": detected_count,
             "total_coverage_pct": target_coverage_pct,
             "hectares_available": has_known_gsd,
+            "false_colour_warning": is_false_colour,
             "top_box_coordinates": bounding_boxes[:5],
         }
         if has_known_gsd:
@@ -461,13 +512,22 @@ class ObjectLocalizationAnalyzer(AnalysisTool):
                 "RGB heuristic, no SWIR or NIR band, indicative only; cannot reliably separate buildings from bare soil."
             )
         else:
-            confidence = 0.58 if detected_count > 0 else 0.50
-            confidence_label = f"RGB Heuristic ({method_used})"
+            dark_only_water = (
+                target_class == "water_bodies"
+                and (no_water_found or (np.any(dark_water_mask) and not np.any(std_water_mask)))
+            )
+            if dark_only_water:
+                confidence = 0.35 if no_water_found else 0.38
+                confidence_label = "Indicative only (RGB colour check)"
+            else:
+                confidence = 0.58 if detected_count > 0 else 0.50
+                confidence_label = f"RGB Heuristic ({method_used})"
             confidence_rationale = (
                 f"RGB heuristic, no NIR band, indicative only; computed via {method_used} for '{target_class}'."
             )
+            cap_box = 0.40 if dark_only_water else 0.60
             for b in bounding_boxes:
-                b["confidence"] = round(min(float(b.get("confidence", 0.55)), 0.60), 2)
+                b["confidence"] = round(min(float(b.get("confidence", 0.55)), cap_box), 2)
 
         tools_used = ["ContourExtractionEngine", "BoundingBoxGrounder"]
         if used_raster_mask:
