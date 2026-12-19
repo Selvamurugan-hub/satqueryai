@@ -10,7 +10,9 @@ from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Q
 from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 import cv2
+import numpy as np
 import rasterio
+from rasterio.warp import transform_bounds
 from PIL import Image
 
 from backend.app.core.audit import write_audit_log
@@ -34,6 +36,18 @@ from backend.app.utils.sample_generator import generate_sample_datasets
 
 router = APIRouter()
 
+def _stretch_uint8(band: np.ndarray) -> np.ndarray:
+    arr = band.astype(np.float32)
+    finite = np.isfinite(arr)
+    if not np.any(finite):
+        return np.zeros(arr.shape, dtype=np.uint8)
+    lo, hi = np.percentile(arr[finite], [2, 98])
+    if hi <= lo:
+        hi = lo + 1.0
+    norm = np.clip((arr - lo) / (hi - lo), 0.0, 1.0)
+    return (norm * 255.0).astype(np.uint8)
+
+
 def _save_and_inspect_image(file_bytes: bytes, original_filename: str, modality: str = "OPTICAL", db: Session = None) -> ImageAsset:
     ext = Path(original_filename).suffix.lower()
     if ext not in settings.ALLOWED_EXTENSIONS:
@@ -55,30 +69,99 @@ def _save_and_inspect_image(file_bytes: bytes, original_filename: str, modality:
     with open(file_path, "wb") as f:
         f.write(file_bytes)
 
-    # Inspect image with OpenCV / PIL
+    # Inspect image with OpenCV / PIL first
     w, h, channels = 0, 0, 3
+    preview_path = file_path
+    raster_path = None
+    crs_str = None
+    bounds_4326 = None
+    band_names = None
+    gsd_m = None
+
     try:
         img = cv2.imread(str(file_path), cv2.IMREAD_UNCHANGED)
         if img is not None:
             h, w = img.shape[:2]
             channels = 1 if len(img.shape) == 2 else img.shape[2]
         else:
-            pil_img = Image.open(file_path)
-            w, h = pil_img.size
-            channels = len(pil_img.getbands())
+            with Image.open(file_path) as pil_img:
+                w, h = pil_img.size
+                channels = len(pil_img.getbands())
     except Exception:
-        pass
+        w, h = 0, 0
+
+    # Fallback to rasterio for multi-band / uint16 / float32 GeoTIFFs or when cv2/PIL failed
+    if ext in (".tif", ".tiff") or w == 0 or h == 0:
+        try:
+            with rasterio.open(str(file_path)) as src:
+                rw, rh, rcount = src.width, src.height, src.count
+                if rw <= 0 or rh <= 0 or rcount <= 0:
+                    raise ValueError("Empty raster dimensions")
+
+                if w == 0 or h == 0:
+                    w, h, channels = rw, rh, rcount
+                    arr = src.read()
+                    if rcount >= 4:
+                        # Standard Sentinel-2 order (blue, green, red, nir, ...)
+                        rgb = np.stack([_stretch_uint8(arr[2]), _stretch_uint8(arr[1]), _stretch_uint8(arr[0])], axis=-1)
+                    elif rcount >= 3:
+                        rgb = np.stack([_stretch_uint8(arr[0]), _stretch_uint8(arr[1]), _stretch_uint8(arr[2])], axis=-1)
+                    else:
+                        gray = _stretch_uint8(arr[0])
+                        rgb = np.stack([gray, gray, gray], axis=-1)
+
+                    preview_path = settings.UPLOADS_DIR / f"{asset_id}_preview.png"
+                    cv2.imwrite(str(preview_path), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+                    raster_path = str(file_path)
+                elif ext in (".tif", ".tiff"):
+                    raster_path = str(file_path)
+
+                if src.crs:
+                    crs_str = str(src.crs)
+                    b = transform_bounds(src.crs, "EPSG:4326", *src.bounds, densify_pts=21)
+                    bounds_4326 = [round(float(v), 6) for v in b]
+                    if not src.crs.is_geographic:
+                        gsd_m = round(float(abs(src.transform.a)), 2)
+
+                desc = [str(d).lower().strip() for d in (src.descriptions or []) if d]
+                if len(desc) == rcount:
+                    band_names = desc
+                elif rcount == 5:
+                    band_names = ["blue", "green", "red", "nir", "scl"]
+                elif rcount == 7:
+                    band_names = ["blue", "green", "red", "nir", "swir16", "swir22", "scl"]
+                elif rcount >= 4:
+                    band_names = ["blue", "green", "red", "nir"] + [f"band{i}" for i in range(5, rcount + 1)]
+        except Exception as exc:
+            if w == 0 or h == 0:
+                if file_path.exists():
+                    file_path.unlink(missing_ok=True)
+                raise HTTPException(
+                    status_code=422,
+                    detail="Unable to decode uploaded image or GeoTIFF file."
+                ) from exc
+
+    if w <= 0 or h <= 0:
+        if file_path.exists():
+            file_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="Uploaded image has invalid dimensions.")
 
     asset = ImageAsset(
         id=asset_id,
         original_filename=original_filename,
-        file_path=str(file_path),
+        file_path=str(preview_path),
+        raster_path=raster_path,
+        crs=crs_str,
+        bounds=bounds_4326,
+        band_names=band_names,
+        gsd_m=gsd_m,
         file_type=ext.replace(".", "").upper(),
         file_size_bytes=len(file_bytes),
         width=w,
         height=h,
         channels=channels,
-        modality=modality.upper()
+        modality=modality.upper(),
+        source="upload",
     )
     if db:
         db.add(asset)
@@ -131,7 +214,7 @@ async def upload_image(
             verified = False
 
     if not verified:
-        raise HTTPException(status_code=400, detail="Invalid or corrupted image file.")
+        raise HTTPException(status_code=422, detail="Invalid or corrupted image file.")
 
     try:
         asset = _save_and_inspect_image(content, file.filename, modality, db)
