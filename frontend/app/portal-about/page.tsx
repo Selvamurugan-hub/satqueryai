@@ -70,7 +70,7 @@ export default function PortalAboutPage() {
             <ul className="list-disc pl-5 space-y-1.5 text-sm text-neutral-800">
               <li><strong>Change Detection:</strong> Co-registration, SSIM dissimilarity, and Otsu thresholding.</li>
               <li><strong>Optical + SAR Fusion:</strong> Speckle filtering and HSV multimodal synthesis.</li>
-              <li><strong>Visual Question Answering &amp; Localization:</strong> Bounding boxes, heatmaps, and area statistics.</li>
+              <li><strong>Visual Question Answering &amp; Localization:</strong> Bounding boxes, attention maps, and area statistics.</li>
               <li><strong>PDF Intelligence Reports:</strong> Automated ReportLab dossier generation.</li>
             </ul>
           </section>

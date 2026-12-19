@@ -130,6 +130,7 @@ def test_change_detection_four_intents_produce_distinct_answers_and_overlays(tmp
     # Underlying totals stay consistent across all 4 questions
     totals = {r["statistics"]["total_change_percentage"] for r in (r_gen, r_area, r_urb, r_veg)}
     assert len(totals) == 1
+    assert any("difference map" in ev["title"].lower() and ev["layer_type"] == "heatmap" for ev in r_gen["visual_evidences"])
     for r in (r_gen, r_area, r_urb, r_veg):
         assert "area in hectares unavailable" in r["natural_language_answer"].lower()
 

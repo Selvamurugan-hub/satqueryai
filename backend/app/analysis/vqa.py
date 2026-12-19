@@ -374,7 +374,7 @@ class VQAAnalyzer(AnalysisTool):
             cv2.imwrite(str(vqa_roi_path), cv2.cvtColor(blended_roi, cv2.COLOR_RGB2BGR))
 
             visual_evidences.append({
-                "title": "Visual Evidence & Query Grounding Heatmap",
+                "title": "Visual Evidence & Query Attention map",
                 "description": f"Spatial activation map highlighting areas directly supporting the answer for '{user_query}'.",
                 "image_url": f"/static/outputs/{vqa_roi_filename}",
                 "layer_type": "heatmap",

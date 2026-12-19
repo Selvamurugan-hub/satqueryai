@@ -354,8 +354,8 @@ class ChangeDetectionAnalyzer(AnalysisTool):
         cv2.imwrite(str(ssim_path), heatmap_ssim)
         
         visual_evidences.append({
-            "title": "Structural Dissimilarity Heatmap (1 - SSIM)",
-            "description": f"High-intensity zones indicate significant texture and gradient shifts (Global SSIM Similarity: {round(score * 100, 2)}%).",
+            "title": "Difference map (change intensity, 1 - SSIM)",
+            "description": f"Per-pixel change intensity between T1 and T2 (Red = large difference, Blue = little difference; Global SSIM Similarity: {round(score * 100, 2)}%).",
             "image_url": f"/static/outputs/{ssim_filename}",
             "layer_type": "heatmap",
             "metadata": {"ssim_score": round(score, 4)}

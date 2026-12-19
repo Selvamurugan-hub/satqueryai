@@ -111,7 +111,7 @@ class OpticalSARAnalyzer(AnalysisTool):
         cross_path = settings.OUTPUTS_DIR / cross_filename
         cv2.imwrite(str(cross_path), cross_heatmap)
         visual_evidences.append({
-            "title": "Cross-Modality Discrepancy Heatmap",
+            "title": "Cross-Modality Difference map",
             "description": "Spatial variance between optical surface reflectance and radar microwave penetration/backscatter.",
             "image_url": f"/static/outputs/{cross_filename}",
             "layer_type": "heatmap",

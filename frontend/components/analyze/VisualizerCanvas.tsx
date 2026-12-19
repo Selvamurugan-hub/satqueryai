@@ -16,6 +16,12 @@ import {
   ShieldCheck
 } from "lucide-react";
 import { ImageMetadata, VisualEvidenceItem, BoundingBox } from "@/types";
+import {
+  DIFFERENCE_MAP_TOOLTIP,
+  formatEvidenceChipLabel,
+  formatEvidenceTitle,
+  isDifferenceMapEvidence,
+} from "@/lib/utils";
 import { ComparisonSlider } from "./ComparisonSlider";
 import { SideBySideViewer } from "./SideBySideViewer";
 
@@ -101,6 +107,7 @@ export function VisualizerCanvas({
   let currentImageUrl = primaryImage.url;
   let currentLayerTitle = "Input Primary Raster";
   let currentLayerDescription = `${primaryImage.filename} (${primaryImage.width}×${primaryImage.height})`;
+  let isActiveDifferenceMap = false;
 
   if (activeLayer === "secondary" && secondaryImage) {
     currentImageUrl = secondaryImage.url;
@@ -109,9 +116,11 @@ export function VisualizerCanvas({
   } else if (activeLayer.startsWith("evidence-")) {
     const idx = parseInt(activeLayer.replace("evidence-", ""), 10);
     if (visualEvidences[idx]) {
-      currentImageUrl = visualEvidences[idx].image_url;
-      currentLayerTitle = visualEvidences[idx].title;
-      currentLayerDescription = visualEvidences[idx].description;
+      const ev = visualEvidences[idx];
+      currentImageUrl = ev.image_url;
+      currentLayerTitle = formatEvidenceTitle(ev.title, ev.layer_type, taskType);
+      currentLayerDescription = ev.description;
+      isActiveDifferenceMap = isDifferenceMapEvidence(ev.title, ev.layer_type, taskType);
     }
   }
 
@@ -175,20 +184,26 @@ export function VisualizerCanvas({
           )}
 
           {/* Evidence Overlays */}
-          {visualEvidences.map((ev, idx) => (
-            <button
-              key={idx}
-              onClick={() => setActiveLayer(`evidence-${idx}`)}
-              className={`flex items-center space-x-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
-                activeLayer === `evidence-${idx}`
-                  ? "bg-[#071426] dark:bg-cyan-500 text-white dark:text-[#071426] shadow-sm"
-                  : "bg-secondary/60 text-muted-foreground hover:text-foreground hover:bg-secondary"
-              }`}
-            >
-              <Layers className="h-3.5 w-3.5" />
-              <span className="truncate max-w-[130px]">{ev.title.split(" ")[0]} Overlay</span>
-            </button>
-          ))}
+          {visualEvidences.map((ev, idx) => {
+            const isDiff = isDifferenceMapEvidence(ev.title, ev.layer_type, taskType);
+            const chipLabel = formatEvidenceChipLabel(ev.title, ev.layer_type, taskType);
+            return (
+              <button
+                key={idx}
+                type="button"
+                title={isDiff ? DIFFERENCE_MAP_TOOLTIP : formatEvidenceTitle(ev.title, ev.layer_type, taskType)}
+                onClick={() => setActiveLayer(`evidence-${idx}`)}
+                className={`flex items-center space-x-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
+                  activeLayer === `evidence-${idx}`
+                    ? "bg-[#071426] dark:bg-cyan-500 text-white dark:text-[#071426] shadow-sm"
+                    : "bg-secondary/60 text-muted-foreground hover:text-foreground hover:bg-secondary"
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                <span className="truncate max-w-[140px]">{chipLabel}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Zoom & Inspection Controls */}
@@ -265,6 +280,18 @@ export function VisualizerCanvas({
           <div className="absolute top-3 left-3 z-10 rounded-xl bg-card/90 dark:bg-slate-900/90 backdrop-blur-md px-3 py-1.5 text-xs border border-border max-w-[80%] shadow-sm">
             <p className="font-bold text-foreground truncate">{currentLayerTitle}</p>
             <p className="text-[10px] text-muted-foreground truncate">{currentLayerDescription}</p>
+          </div>
+        )}
+
+        {/* Bottom-left Difference map colour-scale legend (shown only while Difference map layer is active) */}
+        {isActiveDifferenceMap && activeLayer !== "split" && activeLayer !== "side-by-side" && (
+          <div className="absolute bottom-3 left-3 z-10 w-52 rounded-xl border border-border bg-card/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-2 text-[10px] shadow-sm">
+            <p className="font-semibold text-foreground mb-1.5">Difference map (change intensity)</p>
+            <div className="h-2 w-full rounded-full bg-gradient-to-r from-blue-600 via-emerald-400 to-red-600" />
+            <div className="mt-1 flex items-center justify-between text-[10px] text-muted-foreground">
+              <span>Low change</span>
+              <span>High change</span>
+            </div>
           </div>
         )}
 

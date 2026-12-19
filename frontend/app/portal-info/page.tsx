@@ -55,7 +55,7 @@ const SECTIONS = [
       "Translates plain-English questions about satellite scenes into targeted computer-vision pipelines with pixel-level bounding boxes and confidence rationales.",
     details: [
       "Autonomous Task Router classifies intent across change detection, fusion, VQA, and localization.",
-      "Outputs bounding boxes, attention heatmaps, and vegetation/water spectral indices (VARI, GLI).",
+      "Outputs bounding boxes, attention maps, and vegetation/water spectral indices (VARI, GLI).",
       "Designed for zero-hallucination, metric-backed responses.",
     ],
   },

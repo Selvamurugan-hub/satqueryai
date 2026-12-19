@@ -15,6 +15,12 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { AnalysisResponse, ImageMetadata } from "@/types";
+import {
+  DIFFERENCE_MAP_TOOLTIP,
+  formatEvidenceChipLabel,
+  formatEvidenceTitle,
+  isDifferenceMapEvidence,
+} from "@/lib/utils";
 import { CanvasRegion, CanvasViewMode, WorkspaceMetrics } from "./types";
 import { MetricsRow } from "./MetricsRow";
 
@@ -91,6 +97,10 @@ export function SwipeCanvas({
 
   const evidences = analysisResult?.visual_evidences || [];
   const activeEvidence = evidences[activeLayerIdx] || evidences[0] || null;
+  const isActiveDifferenceMap = Boolean(
+    activeEvidence &&
+      isDifferenceMapEvidence(activeEvidence.title, activeEvidence.layer_type, analysisResult?.task_type)
+  );
 
   const updateSliderFromClientX = useCallback((clientX: number) => {
     if (!canvasRef.current) return;
@@ -378,6 +388,16 @@ export function SwipeCanvas({
             </div>
 
             {renderRegionBoxes()}
+            {isActiveDifferenceMap && (
+              <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-20 w-48 rounded-lg border border-border bg-card/95 px-2.5 py-1.5 text-[10px] text-foreground">
+                <p className="font-medium leading-tight mb-1">Difference map (change intensity)</p>
+                <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-blue-600 via-emerald-400 to-red-600" />
+                <div className="mt-0.5 flex items-center justify-between text-[10px] text-muted-foreground">
+                  <span>Low change</span>
+                  <span>High change</span>
+                </div>
+              </div>
+            )}
 
             {analysisResult && evidences.length === 0 && regions.length === 0 && (
               <div
@@ -421,6 +441,18 @@ export function SwipeCanvas({
                 <span>Stable</span>
               </span>
             </div>
+
+            {/* Separate Difference map colour-scale legend (shown only while Difference map layer is active) */}
+            {isActiveDifferenceMap && (
+              <div className="pointer-events-none absolute bottom-2.5 right-2.5 z-20 w-44 rounded-lg border border-border bg-card/95 px-2.5 py-1.5 text-[10px] text-foreground">
+                <p className="font-medium leading-tight mb-1">Difference map (change intensity)</p>
+                <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-blue-600 via-emerald-400 to-red-600" />
+                <div className="mt-0.5 flex items-center justify-between text-[10px] text-muted-foreground">
+                  <span>Low change</span>
+                  <span>High change</span>
+                </div>
+              </div>
+            )}
           </div>
         ) : activeView === "change_map" ? (
           <div className="relative h-full w-full bg-slate-950">
@@ -444,6 +476,16 @@ export function SwipeCanvas({
               </div>
             )}
             {renderRegionBoxes()}
+            {isActiveDifferenceMap && (
+              <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-20 w-48 rounded-lg border border-border bg-card/95 px-2.5 py-1.5 text-[10px] text-foreground">
+                <p className="font-medium leading-tight mb-1">Difference map (change intensity)</p>
+                <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-blue-600 via-emerald-400 to-red-600" />
+                <div className="mt-0.5 flex items-center justify-between text-[10px] text-muted-foreground">
+                  <span>Low change</span>
+                  <span>High change</span>
+                </div>
+              </div>
+            )}
 
             {analysisResult && evidences.length === 0 && regions.length === 0 && (
               <div
@@ -584,11 +626,21 @@ export function SwipeCanvas({
           type="button"
           onClick={handleCycleLayer}
           disabled={evidences.length === 0}
+          title={
+            isActiveDifferenceMap
+              ? DIFFERENCE_MAP_TOOLTIP
+              : activeEvidence
+                ? formatEvidenceTitle(activeEvidence.title, activeEvidence.layer_type, analysisResult?.task_type)
+                : undefined
+          }
           className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-[12px] font-normal text-foreground hover:border-primary/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
           <Layers className="h-3.5 w-3.5 text-muted-foreground" />
           <span>
-            Layers{evidences.length > 1 ? ` (${(activeLayerIdx % evidences.length) + 1}/${evidences.length})` : ""}
+            {activeEvidence
+              ? formatEvidenceChipLabel(activeEvidence.title, activeEvidence.layer_type, analysisResult?.task_type)
+              : "Layers"}
+            {evidences.length > 1 ? ` (${(activeLayerIdx % evidences.length) + 1}/${evidences.length})` : ""}
           </span>
         </button>
 

@@ -77,7 +77,7 @@ export default function AboutPage() {
           <div className="rounded-xl border border-border bg-secondary/40 p-3.5 space-y-1.5 shadow-sm">
             <span className="text-amber-600 dark:text-amber-400 font-bold block text-[10px]">STEP 4: EVIDENCE</span>
             <p className="text-foreground font-bold">Visual Overlays</p>
-            <p className="text-[11px] text-muted-foreground font-sans">Difference maps, spectral heatmaps, and bounding boxes.</p>
+            <p className="text-[11px] text-muted-foreground font-sans">Difference maps, attention maps, and bounding boxes.</p>
           </div>
 
           <div className="rounded-xl border border-border bg-secondary/40 p-3.5 space-y-1.5 shadow-sm">
@@ -132,7 +132,7 @@ export default function AboutPage() {
               <h3 className="font-bold text-foreground">VQA & Localization Analyzer</h3>
             </div>
             <p className="text-muted-foreground leading-relaxed">
-              Spatial query parsing, target feature grounding, spatial contour bounding boxes with pixel coordinates, attention heatmaps, and factual question answering.
+              Spatial query parsing, target feature grounding, spatial contour bounding boxes with pixel coordinates, attention maps, and factual question answering.
             </p>
           </div>
         </div>
