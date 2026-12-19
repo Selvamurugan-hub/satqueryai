@@ -9,8 +9,8 @@ interface MetricsRowProps {
 
 export function MetricsRow({ metrics }: MetricsRowProps) {
   const items = [
-    { label: "Changed area", value: metrics.changedArea },
-    { label: "Loss", value: metrics.lossHectares },
+    { label: metrics.changedAreaLabel || "Changed area", value: metrics.changedArea },
+    { label: metrics.lossLabel || "Loss", value: metrics.lossHectares },
     { label: "Confidence", value: metrics.confidence },
     { label: "Latency", value: metrics.latency },
   ];

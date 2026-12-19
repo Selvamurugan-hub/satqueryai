@@ -13,7 +13,9 @@ export interface WorkspaceMessage {
 export type CanvasViewMode = "swipe" | "change_map" | "side_by_side" | "sar";
 
 export interface WorkspaceMetrics {
+  changedAreaLabel?: string;
   changedArea: string;
+  lossLabel?: string;
   lossHectares: string;
   confidence: string;
   latency: string;
@@ -97,7 +99,66 @@ export function extractWorkspaceMetrics(analysis: AnalysisResponse | null): Work
       ? `${rawLat.toFixed(1)}s`
       : "—";
 
-  return { changedArea, lossHectares, confidence, latency };
+  const isChangeTask =
+    analysis.task_type === "CHANGE_DETECTION" || analysis.task_type === "CROSS_SENSOR";
+
+  if (!isChangeTask) {
+    const qLower = (analysis.user_query || "").toLowerCase();
+    const targetCls = String(stats.target_class || "").toLowerCase();
+    const isWater = targetCls.includes("water") || /water|river|lake|flood|paani|neeru|jal/.test(qLower);
+    const isVeg = targetCls.includes("veg") || /veg|forest|tree|crop|ndvi/.test(qLower);
+    const isBuilt = targetCls.includes("build") || /build|urban|struct/.test(qLower);
+
+    const changedAreaLabel = isBuilt
+      ? "Built-up area (ha)"
+      : isWater
+        ? "Water area (ha)"
+        : isVeg
+          ? "Vegetation area (ha)"
+          : "Target area (ha)";
+
+    const singleHa = isBuilt
+      ? (stats.target_area_hectares ?? stats.urban_area_hectares ?? null)
+      : isWater
+        ? (stats.target_area_hectares ?? stats.water_area_hectares ?? null)
+        : isVeg
+          ? (stats.target_area_hectares ?? stats.vegetation_area_hectares ?? null)
+          : (stats.target_area_hectares ?? stats.total_area_hectares ?? null);
+
+    const singlePct =
+      stats.total_coverage_pct ??
+      (isWater ? (stats.water_bodies_pct ?? stats.estimated_water_coverage_pct) : null) ??
+      (isVeg ? (stats.vegetation_pct ?? stats.estimated_vegetation_coverage_pct) : null) ??
+      (isBuilt ? stats.urban_structures_pct : null);
+
+    const areaDisplay =
+      typeof singleHa === "number" && Number.isFinite(singleHa)
+        ? `${singleHa} ha`
+        : typeof singlePct === "number" && Number.isFinite(singlePct)
+          ? `${singlePct.toFixed(1)}%`
+          : "—";
+
+    const regionCount =
+      analysis.bounding_boxes?.length ?? stats.detected_instances_count ?? 0;
+
+    return {
+      changedAreaLabel,
+      changedArea: areaDisplay,
+      lossLabel: "Regions",
+      lossHectares: String(regionCount),
+      confidence,
+      latency,
+    };
+  }
+
+  return {
+    changedAreaLabel: "Changed area",
+    changedArea,
+    lossLabel: "Loss",
+    lossHectares,
+    confidence,
+    latency,
+  };
 }
 
 export function mapBoundingBoxesToRegions(

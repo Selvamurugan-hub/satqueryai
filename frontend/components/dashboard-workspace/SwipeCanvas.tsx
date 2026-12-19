@@ -86,6 +86,7 @@ export function SwipeCanvas({
   const [activeLayerIdx, setActiveLayerIdx] = useState(0);
   const [hoveredRegionId, setHoveredRegionId] = useState<number | null>(null);
   const [selectedRegion, setSelectedRegion] = useState<CanvasRegion | null>(null);
+  const [showAllRegions, setShowAllRegions] = useState(false);
 
   // Linked pan & zoom for Side by side
   const [sbsZoom, setSbsZoom] = useState(1);
@@ -161,11 +162,13 @@ export function SwipeCanvas({
     { id: "sar", label: "SAR" },
   ];
 
+  const visibleRegions = showAllRegions ? regions : regions.slice(0, 20);
+
   const renderRegionBoxes = () => {
-    if (!showBoxes || regions.length === 0) return null;
+    if (!showBoxes || visibleRegions.length === 0) return null;
     return (
       <div className="pointer-events-none absolute inset-0 z-20">
-        {regions.map((region) => {
+        {visibleRegions.map((region) => {
           const [xmin, ymin, xmax, ymax] = region.box;
           const leftPct = Math.max(0, Math.min(100, (xmin / baseW) * 100));
           const topPct = Math.max(0, Math.min(100, (ymin / baseH) * 100));
@@ -656,6 +659,16 @@ export function SwipeCanvas({
           <Target className="h-3.5 w-3.5" />
           <span>Grounding boxes</span>
         </button>
+
+        {regions.length > 20 && (
+          <button
+            type="button"
+            onClick={() => setShowAllRegions((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[12px] font-normal text-foreground hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {showAllRegions ? "Show top 20" : `Show all (${regions.length})`}
+          </button>
+        )}
 
         <button
           type="button"
