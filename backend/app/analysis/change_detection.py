@@ -308,6 +308,38 @@ class ChangeDetectionAnalyzer(AnalysisTool):
             }
         }
 
+        primary_raster = inputs.get("raster_path")
+        gsd_m = inputs.get("gsd_m")
+        has_known_gsd = bool((primary_raster and os.path.exists(primary_raster)) or (gsd_m is not None and gsd_m > 0))
+
+        if has_known_gsd:
+            px_area_m2 = get_pixel_area_m2(primary_raster, gsd_m)
+            total_changed_ha = pixels_to_hectares(changed_pixels, px_area_m2)
+            veg_loss_ha_rgb = pixels_to_hectares(int(np.sum(veg_loss_mask)), px_area_m2)
+            veg_gain_ha_rgb = pixels_to_hectares(int(np.sum(veg_gain_mask)), px_area_m2)
+            structural_ha = pixels_to_hectares(int(np.sum(structural_mask)), px_area_m2)
+            stats.update({
+                "hectares_available": True,
+                "total_changed_hectares": total_changed_ha,
+                "vegetation_loss_hectares": veg_loss_ha_rgb,
+                "vegetation_gain_hectares": veg_gain_ha_rgb,
+                "structural_change_hectares": structural_ha,
+                "pixel_area_m2": round(px_area_m2, 2),
+            })
+            findings.append(
+                f"Area measurements: {total_changed_ha} ha total changed "
+                f"({structural_ha} ha structural, {veg_loss_ha_rgb} ha vegetation loss, {veg_gain_ha_rgb} ha vegetation gain)."
+            )
+            nl_answer += (
+                f" Changed area totals {total_changed_ha} ha "
+                f"({structural_ha} ha structural, {veg_loss_ha_rgb} ha vegetation loss, {veg_gain_ha_rgb} ha vegetation gain)."
+            )
+        else:
+            stats["hectares_available"] = False
+            no_gsd_msg = "Area in hectares unavailable: this image has no ground resolution. Showing percentages only."
+            findings.append(no_gsd_msg)
+            nl_answer += f" {no_gsd_msg}"
+
         tools_invoked = ["BiTemporalAligner", "SSIM_StructuralEngine", "OtsuMorphologicalFilter", "SpectralShiftClassifier"]
         geo_metrics = self._compute_bi_temporal_indices(
             inputs.get("raster_path"),

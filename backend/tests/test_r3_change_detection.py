@@ -70,6 +70,9 @@ def test_change_detection_rasterio_ndvi_ndwi_and_hectares(tmp_path: Path):
         }
     )
     stats = res["statistics"]
+    assert stats["hectares_available"] is True
+    assert stats["total_changed_hectares"] > 0
+    assert "structural_change_hectares" in stats
     assert stats["mean_ndvi_t1"] > 0.7
     assert stats["mean_ndvi_t2"] < stats["mean_ndvi_t1"]
     assert stats["ndvi_delta"] < 0
@@ -80,3 +83,20 @@ def test_change_detection_rasterio_ndvi_ndwi_and_hectares(tmp_path: Path):
     assert stats["water_change_hectares"] >= 1.0
     assert "Rasterio_NDVI_NDWI_Delta" in res["tools_invoked"]
     assert "NDVI" in res["natural_language_answer"] and "NDWI" in res["natural_language_answer"]
+
+
+def test_change_detection_png_pair_reports_hectares_unavailable(tmp_path: Path):
+    h, w = 48, 48
+    png1 = tmp_path / "p1.png"
+    png2 = tmp_path / "p2.png"
+    arr1 = np.full((h, w, 3), 70, dtype=np.uint8)
+    arr2 = arr1.copy()
+    arr2[10:30, 10:30] = 210
+    Image.fromarray(arr1).save(str(png1))
+    Image.fromarray(arr2).save(str(png2))
+
+    analyzer = ChangeDetectionAnalyzer()
+    res = analyzer.execute(inputs={"primary_image_path": str(png1), "secondary_image_path": str(png2)})
+    assert res["statistics"]["hectares_available"] is False
+    assert "total_changed_hectares" not in res["statistics"]
+    assert "area in hectares unavailable: this image has no ground resolution" in res["natural_language_answer"].lower()
