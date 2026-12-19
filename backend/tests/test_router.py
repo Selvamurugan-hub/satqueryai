@@ -46,3 +46,30 @@ def test_agent_controller_returns_refusal_message(tmp_path: Path):
     assert res["task_type"] == "UNSUPPORTED"
     assert "only answer questions about satellite imagery" in res["natural_language_answer"].lower()
     assert res["execution_summary"]["tools_invoked"] == []
+
+
+def test_two_images_route_by_question_intent(tmp_path: Path):
+    import cv2, numpy as np
+    img_a = tmp_path / "a.png"
+    img_b = tmp_path / "b.png"
+    arr = np.full((64, 64, 3), [40, 120, 40], dtype=np.uint8)
+    cv2.imwrite(str(img_a), cv2.cvtColor(arr, cv2.COLOR_RGB2BGR))
+    cv2.imwrite(str(img_b), cv2.cvtColor(arr, cv2.COLOR_RGB2BGR))
+
+    # Two images + vegetation question -> VQA on primary image only
+    vqa_res = agent_controller.process_query(
+        query="how much vegetation is there?",
+        primary_image_path=str(img_a),
+        secondary_image_path=str(img_b),
+    )
+    assert vqa_res["task_type"] == "VISUAL_QUESTION_ANSWERING"
+    assert "primary image" in vqa_res["natural_language_answer"].lower()
+    assert vqa_res["statistics"].get("analyzed_image") == "Primary image"
+
+    # Two images + change question -> ChangeDetectionAnalyzer
+    cd_res = agent_controller.process_query(
+        query="what changed?",
+        primary_image_path=str(img_a),
+        secondary_image_path=str(img_b),
+    )
+    assert cd_res["task_type"] == "CHANGE_DETECTION"

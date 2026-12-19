@@ -126,6 +126,16 @@ class AgentController:
         result = tool.execute(inputs=inputs, parameters=parameters or {})
         elapsed_time = round(time.time() - start_time, 3)
 
+        used_primary_only = bool(
+            has_secondary and task_type in ("SINGLE_IMAGE_ANALYSIS", "OBJECT_LOCALIZATION", "VISUAL_QUESTION_ANSWERING")
+        )
+        if used_primary_only:
+            ans = result.get("natural_language_answer", "")
+            if ans and "primary image" not in ans.lower():
+                result["natural_language_answer"] = f"Primary image: {ans}"
+            result.setdefault("statistics", {})["analyzed_image"] = "Primary image"
+            result.setdefault("provenance", {})["used_primary_only"] = True
+
         # 6. Format Execution Summary
         execution_summary = {
             "task": task_type,
@@ -133,6 +143,7 @@ class AgentController:
             "parameters": {
                 "user_query": query,
                 "has_secondary": has_secondary,
+                "used_primary_only": used_primary_only,
                 "input_parameters": parameters or {}
             },
             "execution_time_seconds": elapsed_time,
