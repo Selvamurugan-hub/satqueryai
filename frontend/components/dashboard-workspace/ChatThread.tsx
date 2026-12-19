@@ -32,14 +32,19 @@ export function ChatThread({
   onSuggestionSelect,
   suggestions,
 }: ChatThreadProps) {
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (messages.length === 0 && !isLoading) return;
+    const el = containerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [messages.length, isLoading]);
 
   return (
     <div
+      ref={containerRef}
       aria-live="polite"
       className="flex-1 min-h-[210px] max-h-[340px] overflow-y-auto pr-1 space-y-2.5"
     >
@@ -156,7 +161,6 @@ export function ChatThread({
         </div>
       )}
 
-      <div ref={bottomRef} />
     </div>
   );
 }
