@@ -51,3 +51,30 @@ def test_real_water_samples_still_detected():
         assert len(res["bounding_boxes"]) > 0
         assert res["confidence"] <= 0.60
         assert "rgb heuristic, no nir band, indicative only" in res["confidence_rationale"].lower()
+
+
+def test_turbid_green_grey_elongated_river_detected(tmp_path: Path):
+    """Smooth elongated green-grey turbid river should be detected (>5%) while forest/buildings stay excluded."""
+    h, w = 400, 400
+    rng = np.random.default_rng(19)
+    img = np.zeros((h, w, 3), dtype=np.uint8)
+    # Textured forest on left/right banks
+    img[:, :, 0] = rng.integers(25, 55, size=(h, w))
+    img[:, :, 1] = rng.integers(60, 110, size=(h, w))
+    img[:, :, 2] = rng.integers(25, 50, size=(h, w))
+    # Smooth elongated turbid green-grey river running vertically down the center (width=60 -> 15% of scene)
+    img[:, 170:230, 0] = 115
+    img[:, 170:230, 1] = 132
+    img[:, 170:230, 2] = 128
+
+    p = tmp_path / "turbid_river.png"
+    cv2.imwrite(str(p), cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
+
+    res = agent_controller.process_query(
+        query="identify water bodies",
+        primary_image_path=str(p),
+    )
+    assert res["task_type"] == "OBJECT_LOCALIZATION"
+    assert res["statistics"]["total_coverage_pct"] > 5.0
+    assert res["confidence"] <= 0.60
+    assert "indicative only" in res["confidence_rationale"].lower()

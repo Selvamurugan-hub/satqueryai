@@ -18,11 +18,12 @@ NDVI_VEG_THRESHOLD = 0.2
 
 def detect_rgb_water_mask(rgb: np.ndarray) -> np.ndarray:
     """
-    Strict RGB-only water heuristic (used only when no multispectral raster_path exists).
-    Excludes shadows and dark vegetation canopy via hue (170-260 deg -> H 85..130),
-    minimum saturation (S >= 35), non-shadow brightness (V >= 25), blue dominance
-    (B >= R and B >= G * 0.95), low local texture (std < 18 on 7x7 window),
-    morphological opening, and minimum connected component area (>= 0.2% of image).
+    RGB-only water heuristic (used only when no multispectral raster_path exists).
+    Combines:
+    - Pass A (blue/clear water): B >= R, B >= G * 0.95, Hue 170-260 deg (H 85..130), S >= 35, V >= 25, local std < 18.
+    - Pass B (turbid green-grey river water): smooth texture (local std < 11), non-shadow brightness (V 60..215),
+      pale green-grey/cyan hue (H 45..130, S 12..110), distinct from bright green vegetation (VARI < 0.08)
+      and warm soil (B >= R * 0.85), plus elongated river shape (aspect >= 2.2) or large >= 1.5% extent.
     """
     h, w = rgb.shape[:2]
     total_px = max(h * w, 1)
@@ -40,7 +41,10 @@ def detect_rgb_water_mask(rgb: np.ndarray) -> np.ndarray:
     local_sq_mean = cv2.blur(gray * gray, (7, 7))
     local_std = np.sqrt(np.maximum(0.0, local_sq_mean - local_mean * local_mean))
 
-    raw_mask = (
+    vari = (g - r) / (g + r - b + 1e-6)
+
+    # Pass A: classic blue water
+    blue_raw = (
         (b >= r)
         & (b >= g * 0.95)
         & (hue >= 85)
@@ -49,15 +53,41 @@ def detect_rgb_water_mask(rgb: np.ndarray) -> np.ndarray:
         & (val >= 25)
         & (local_std < 18.0)
     ).astype(np.uint8) * 255
+    blue_raw = cv2.morphologyEx(blue_raw, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
 
-    raw_mask = cv2.morphologyEx(raw_mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    # Pass B: turbid green-grey smooth river water
+    turbid_raw = (
+        (local_std < 11.0)
+        & (val >= 60)
+        & (val <= 215)
+        & (hue >= 45)
+        & (hue <= 130)
+        & (sat >= 12)
+        & (sat <= 110)
+        & (vari < 0.08)
+        & (b >= r * 0.85)
+    ).astype(np.uint8) * 255
+    turbid_raw = cv2.morphologyEx(turbid_raw, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
 
     min_cc_area = max(50, int(total_px * 0.002))
-    num_labels, labels, stats_cc, _ = cv2.connectedComponentsWithStats(raw_mask, connectivity=8)
     clean_mask = np.zeros((h, w), dtype=bool)
-    for lbl in range(1, num_labels):
-        if stats_cc[lbl, cv2.CC_STAT_AREA] >= min_cc_area:
-            clean_mask[labels == lbl] = True
+
+    n_b, lbl_b, st_b, _ = cv2.connectedComponentsWithStats(blue_raw, connectivity=8)
+    for lbl in range(1, n_b):
+        if st_b[lbl, cv2.CC_STAT_AREA] >= min_cc_area:
+            clean_mask[lbl_b == lbl] = True
+
+    n_t, lbl_t, st_t, _ = cv2.connectedComponentsWithStats(turbid_raw, connectivity=8)
+    for lbl in range(1, n_t):
+        area = int(st_t[lbl, cv2.CC_STAT_AREA])
+        if area < min_cc_area:
+            continue
+        bw = max(int(st_t[lbl, cv2.CC_STAT_WIDTH]), 1)
+        bh = max(int(st_t[lbl, cv2.CC_STAT_HEIGHT]), 1)
+        aspect = max(bw, bh) / min(bw, bh)
+        if aspect >= 2.2 or area >= int(total_px * 0.015):
+            clean_mask[lbl_t == lbl] = True
+
     return clean_mask
 
 
